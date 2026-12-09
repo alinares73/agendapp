@@ -264,10 +264,31 @@ function renderCQS(){setHead('Ajustes de Consultas','#/cq');$('#fab').style.disp
   <label>Modelo</label><select id="cqm">${CQ_MODELS.map(x=>`<option value="${x[0]}"${x[0]===mo?' selected':''}>${esc(x[1])}</option>`).join('')}</select>
   <div class="row"><button class="btn" id="cqsv">Guardar</button><button class="btn" id="cqtest">Probar la clave</button></div><p id="cqmsg" class="mut"></p>
   <p class="mut">La clave se guarda solo en este dispositivo (en el navegador) y se envía únicamente a la API de Claude (api.anthropic.com). Cada consulta cuesta unos céntimos con Sonnet; el coste aproximado aparece bajo cada respuesta.</p>
+  <h3 class="thm">Pasar la clave a otro dispositivo</h3>
+  <div class="row cqqrb">${k?'<button class="btn" id="cqqr">🔳 Mostrar QR de la clave</button>':''}${'BarcodeDetector' in window?'<button class="btn" id="cqscan">📷 Escanear QR</button>':''}</div>
+  <p class="mut">${k?'El QR se genera aquí mismo, sin conexión, y desaparece al cerrarlo o al minuto. ':''}En el otro dispositivo: abre Agenda → Consultas → ⚙ y pulsa «📷 Escanear QR» (Chrome en Android); si no aparece ese botón, escanéalo con la cámara, copia el texto y pégalo arriba.</p>
   ${k?'<button class="btn cqdel" id="cqdk">Borrar la clave de este dispositivo</button>':''}</div>
   <h3 class="thm">Cómo conseguir la clave</h3><ol class="cqhow"><li>Entra en <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> (Claude Console) e inicia sesión o crea una cuenta.</li><li>En <b>Billing</b> añade crédito (por ejemplo 5 $; se gasta por uso).</li><li>En <b>API keys</b> pulsa <b>Create key</b>, ponle un nombre (p. ej. «Agenda») y copia la clave (empieza por <code>sk-ant-</code>; solo se muestra una vez).</li><li>Pégala aquí arriba, pulsa <b>Guardar</b> y luego <b>Probar la clave</b>.</li><li>Opcional: en la Console puedes poner un límite de gasto mensual.</li></ol>`;
   $('#cqeye').onclick=()=>{const i=$('#cqk');i.type=i.type==='password'?'text':'password'};
   $('#cqsv').onclick=()=>{LS.set('cq.key',$('#cqk').value.trim());LS.set('cq.model',$('#cqm').value);toast('Guardado');renderCQS()};
   if($('#cqdk'))$('#cqdk').onclick=()=>{if(confirm('¿Borrar la clave de este dispositivo?')){LS.set('cq.key','');renderCQS()}};
+  if($('#cqqr'))$('#cqqr').onclick=()=>cqShowQR(cqKey());
+  if($('#cqscan'))$('#cqscan').onclick=cqScanQR;
   $('#cqtest').onclick=async()=>{LS.set('cq.key',$('#cqk').value.trim());LS.set('cq.model',$('#cqm').value);$('#cqmsg').textContent='Probando…';
     try{const r=await cqCall({model:$('#cqm').value,max_tokens:20,messages:[{role:'user',content:'Responde solo: OK'}]});$('#cqmsg').textContent='✓ La clave funciona ('+(r.content[0]&&r.content[0].text||'')+').'}catch(e){$('#cqmsg').textContent='✗ '+e.message}}}
+
+/* ---------- pasar la clave por QR (sin conexión: se genera y se lee en el propio dispositivo) ---------- */
+function cqOverlay(html){const d=document.createElement('div');d.className='cqov';d.innerHTML='<div class="cqovb">'+html+'<button class="btn" data-x>Cerrar</button></div>';document.body.appendChild(d);
+  const close=()=>{if(d.onclose)d.onclose();d.remove();window.removeEventListener('hashchange',close)};d.querySelector('[data-x]').onclick=close;d.onclick=e=>{if(e.target===d)close()};window.addEventListener('hashchange',close);d.close=close;return d}
+function cqShowQR(k){if(!k)return;const q=qrcode(0,'M');q.addData(k);q.make();
+  const d=cqOverlay('<b>Clave de la API</b><div class="cqqr">'+q.createSvgTag({cellSize:6,margin:4,scalable:true})+'</div><p>Escanéalo con el otro dispositivo. No hagas capturas de pantalla ni lo enseñes a nadie.</p><p class="cqqrt" id="cqqrt">Se cierra en 60 s</p>');
+  let n=60;const t=setInterval(()=>{n--;const e=d.querySelector('#cqqrt');if(e)e.textContent='Se cierra en '+n+' s';if(n<=0)d.close()},1000);d.onclose=()=>clearInterval(t)}
+async function cqScanQR(){let stream;const d=cqOverlay('<b>Escanear QR de la clave</b><video class="cqvid" playsinline muted></video><p id="cqscm">Apunta la cámara al QR que muestra el otro dispositivo.</p>');
+  let stop=false;d.onclose=()=>{stop=true;if(stream)stream.getTracks().forEach(t=>t.stop())};
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=d.querySelector('video');v.srcObject=stream;await v.play();
+    const det=new BarcodeDetector({formats:['qr_code']});
+    while(!stop){const r=await det.detect(v).catch(()=>[]);const t=r.map(x=>x.rawValue).find(x=>/^sk-ant-[\w-]{20,}$/.test((x||'').trim()));
+      if(t){LS.set('cq.key',t.trim());d.close();toast('Clave guardada');renderCQS();return}
+      if(r.length)d.querySelector('#cqscm').textContent='Ese QR no es una clave de la API de Claude.';
+      await new Promise(z=>setTimeout(z,250))}
+  }catch(e){const m=d.querySelector('#cqscm');if(m)m.textContent='No se pudo usar la cámara: '+(e.message||e)}}

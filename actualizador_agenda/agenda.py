@@ -24,7 +24,7 @@ def _rep(src, old, new):
 
 def parchear_index(src, cqv=None):
     cqv = cqv or version_consultas()
-    js = MARCA + '\n' + open(os.path.join(AQUI, 'js', 'consultas.js'), encoding='utf-8').read().replace('__CQV__', cqv) + '\n' + FIN
+    js = MARCA + '\n' + open(os.path.join(AQUI, 'js', 'qrcode.min.js'), encoding='utf-8').read() + '\n' + open(os.path.join(AQUI, 'js', 'consultas.js'), encoding='utf-8').read().replace('__CQV__', cqv) + '\n' + FIN
     css = CMARCA + open(os.path.join(AQUI, 'js', 'consultas.css'), encoding='utf-8').read() + CFIN
     if MARCA in src:   # ya es la app Agenda: solo se renueva el código de Consultas
         a, b = src.index(MARCA), src.index(FIN) + len(FIN); src = src[:a] + js + src[b:]
@@ -51,7 +51,7 @@ def parchear_sw(txt, cqv=None):
     txt = txt.replace("const isData=u=>/\\/(data|docs)\\//.test(u.pathname);", "const isData=u=>/\\/(data|docs|consultas)\\//.test(u.pathname);")
     txt = txt.replace("if(m&&DOCV[m[1]]&&u.searchParams.get('v')===DOCV[m[1]])ok=true;",
                       "if(m&&DOCV[m[1]]&&u.searchParams.get('v')===DOCV[m[1]])ok=true;\n    if(/\\/consultas\\//.test(u.pathname)&&u.searchParams.get('v')===CQV)ok=true;")
-    txt = re.sub(r"const BUILD='([^']*)';", lambda m: "const BUILD='a%s';" % hashlib.md5((m.group(1) + cqv + open(os.path.join(AQUI, 'js', 'consultas.js'), 'rb').read().decode('utf-8', 'replace')).encode()).hexdigest()[:10], txt, count=1)
+    txt = re.sub(r"const BUILD='([^']*)';", lambda m: "const BUILD='a%s';" % hashlib.md5((m.group(1) + cqv + open(os.path.join(AQUI, 'js', 'consultas.js'), 'rb').read().decode('utf-8', 'replace') + open(os.path.join(AQUI, 'js', 'consultas.css'), 'rb').read().decode('utf-8', 'replace')).encode()).hexdigest()[:10], txt, count=1)
     return txt.replace('/* Generado por actualizador_meditacion/generar.py - no editar a mano */', '/* Generado por actualizador_meditacion/generar.py + actualizador_agenda/agenda.py - no editar a mano */')
 
 def parchear_manifest(txt):
