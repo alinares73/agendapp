@@ -1,0 +1,70 @@
+# Agenda — consultas sobre los documentos
+
+Esta carpeta prepara los datos de la función **Consultas** de la app Agenda: lee los libros de
+`../documentos` (ePub y PDF), los divide en fragmentos (*chunks*) y enlaza cada fragmento con los
+pasajes del Evangelio de los que habla, sus paralelos y el Antiguo Testamento.
+
+## Cómo
+En VSCode, abre esta carpeta y en el terminal:
+
+    pip install beautifulsoup4 lxml pypdf
+    python procesar.py
+
+Lee `../documentos` y la Biblia de la app (`../data`), y escribe en `../consultas`.
+La extracción de cada libro se guarda en `.cache` (por contenido): al añadir un libro nuevo solo se
+lee ese; el etiquetado se rehace siempre (unos 3 minutos).
+
+Prueba rápida desde el terminal:
+
+    python consultar.py ../consultas "Lc 9,10-17"
+    python consultar.py ../consultas "primera multiplicación de los panes" exegesis 10
+
+(categoría opcional: historico, exegesis, teologia, at, liturgia, padres, espiritual; luego nº de resultados)
+
+## Qué genera (`../consultas`)
+- `catalogo.json`: libros, categorías y **pasajes** (203): título, citas de los paralelos
+  (Mt/Mc/Lc/Jn), alias para buscar por nombre, trasfondo del AT (tabla clásica) y el AT y NT que
+  **los autores citan** al comentar ese pasaje (con nº de libros y fragmentos).
+- `chunks/Lxx.json`: los fragmentos de cada libro. Cada uno lleva:
+  `sec` (capítulo/sección), `sub` (subtítulo), `t` (texto), `notas` (notas a pie unidas a su llamada),
+  `pag` (página, en PDF), `refs` (citas bíblicas: «t» en el texto, «n» en nota),
+  `pas` (pasajes: [id, peso, cómo]), `cats` (categorías) y `_sc` (puntuación de cada categoría).
+  `dup` = el mismo texto ya está en otro libro (p. ej. homilías repetidas en *Magisterio* y *El año litúrgico*).
+- `indice_pasajes.json`: pasaje → fragmentos ordenados por peso.
+- `indice_citas.json`: libro → capítulo → fragmentos que citan ese capítulo (con versículos), para
+  consultar cualquier cita, también del AT o de las cartas.
+
+## Cómo se enlaza un fragmento con un pasaje
+- **cita** (peso 3): cita explícita (Lc 3,4-7; Juan 6, 35; «Lucas (1,31)»; «(6,35)» en los libros sobre Juan…).
+  Una cita muy amplia («Jn 6») pesa menos.
+- **clave** (1–2): expresiones propias del pasaje («cinco panes», «Talitha qum», «hijo pródigo»…).
+- **seccion** (0,8–1,2): el capítulo o la homilía trata de ese pasaje (por su título, por una línea-cita
+  como «Lc 10,25-37», o porque varios fragmentos de la sección lo citan).
+Se suma algo si hay varias citas o claves del mismo pasaje.
+
+## Archivos
+- `lib/pasajes_def.py`: **la sinopsis** (se puede ampliar o corregir a mano): id, título, citas de los
+  paralelos, alias, claves, trasfondo AT y grupo. Los versículos de los evangelios que no cubre toman el
+  título de la Biblia de la app.
+- `lib/citas.py`: reconocimiento de citas en español. `lib/extraer.py`: lectura de ePub/PDF.
+  `lib/etiquetar.py`: fragmentos, enlaces y categorías.
+
+## Notas
+- Los PDF son escaneados con OCR: el texto tiene erratas (más en *Gloria*) y los párrafos se cortan por
+  tamaño; las notas a pie quedan dentro del texto.
+- Los fragmentos contienen el texto completo de los libros: no conviene publicarlos en un repositorio público.
+
+## Pantalla «Consultas» de la app (API de Claude)
+- El código está en `js/consultas.js` y `js/consultas.css`; `agenda.py` lo mete en el `index.html`
+  (y pone el nombre «Agenda», los botones de la portada y la caché propia en `sw.js`).
+- `actualizador_meditacion/generar.py` llama a `agenda.py` al final, así que basta con ejecutar
+  `python generar.py` como siempre. Si solo cambias las consultas (o este código), sin regenerar todo:
+
+      python procesar.py      (si hay libros nuevos)
+      python agenda.py
+
+- En la app: ⚙ (arriba a la derecha en Consultas) para pegar la clave de la API y elegir el modelo.
+- Claude usa estas herramientas sobre `../consultas`: buscar_pasaje, textos_de_pasaje (por categoría),
+  textos_de_cita, buscar_texto (texto completo; la primera vez descarga todos los libros, unos 50 MB)
+  y leer_contexto. Las citas textuales llevan [[id]] y enlazan con el texto en su libro (#/cqt/id).
+- Las consultas archivadas se guardan en el propio navegador (localStorage), no en la carpeta.

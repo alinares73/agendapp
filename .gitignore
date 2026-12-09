@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.vscode/
+Thumbs.db
+desktop.ini
+actualizador_meditacion/medis/
+actualizador_meditacion/valtorta/
+actualizador_meditacion/.cache/
+actualizador_meditacion/b16/
+
+# Agenda: libros y caché de extracción
+documentos/
+actualizador_agenda/.cache/
