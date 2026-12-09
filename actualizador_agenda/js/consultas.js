@@ -166,12 +166,23 @@ async function cqAsk(q){
   }catch(e){turn.err=e.name==='AbortError'?'Consulta detenida.':String(e.message||e)}
   turn.c=cqCost(usage,turn.m);turn.u=usage;delete turn.run;delete turn.live;CQrun=null;cqSave();cqPaint()}
 
+/* ---------- enlaces a la Biblia de la app ---------- */
+const CQ_SOLO_CV=new Set(['dan','mal','job','rut','os','am','ab','ag','so','mi','si','na','ne','est','col','jud','tit','sant','bar','ba','pr','juan','pedro','judas','tito','marcos','mateo','lucas']);
+const CQ_BIBRX=/(^|[^\w>#/=-])((?:[123]\s?)?[A-ZÁÉÍÓÚ][a-záéíóúñ]{0,11})\.?\s?(\d{1,3})(?:\s?[,:]\s?(\d{1,3})(?:\s?[-–]\s?(\d{1,3})(?!\s?[,:]\d))?)?(?:\s?(ss?|s\.s\.)\.?)?(?![\d\w])/g;
+function cqBibHref(b,c,v){const ci=cqChIdx(b,c);return ci<0?null:'#/r/'+b+'/'+ci+(v?'/'+v:'')}
+function cqBibLinks(s){return s.replace(CQ_BIBRX,(m,pre,bk,c,v,v2,ss,off,str)=>{
+    const k=cqNrm(bk).replace(/\s/g,'');const b=CQAB[k];if(b===undefined)return m;
+    if(!v&&(CQ_SOLO_CV.has(k)||k.length>5&&b!==22))return m;
+    const h=cqBibHref(b,+c,v?+v:0);if(!h)return m;
+    return pre+'<a class="cqb" href="'+h+'">'+m.slice(pre.length)+'</a>'+'\u0001'+b})
+  // continuaciones: «Lc 3,4-7; 9,10-17» / «Mt 5,3. 12»
+  .replace(/<\/a>\u0001(\d+)((?:\s?;\s?(?:y\s)?\d{1,3}\s?[,:]\s?\d{1,3}(?:\s?[-–]\s?\d{1,3})?)+)/g,(m,b,rest)=>'</a>'+rest.replace(/(\d{1,3})\s?[,:]\s?(\d{1,3})(\s?[-–]\s?\d{1,3})?/g,(x,c,v)=>{const h=cqBibHref(+b,+c,+v);return h?'<a class="cqb" href="'+h+'">'+x+'</a>':x}))
+  .replace(/\u0001\d+/g,'')}
 /* ---------- Markdown -> HTML ---------- */
 function cqInline(s,src){
   s=esc(s);
   s=s.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
-  s=s.replace(/(^|[^\w>#/])((?:[123]\s?)?[A-ZÁÉÍÓÚ][a-záéíóú]{0,4})\.? (\d{1,3}),(\d{1,3})(?:[-–](\d{1,3}))?/g,(m,pre,bk,c,v,v2)=>{const b=CQAB[cqNrm(bk).replace(/\s/g,'')];if(b===undefined)return m;const ci=cqChIdx(b,+c);if(ci<0)return m;
-    return pre+`<a class="cqb" href="#/r/${b}/${ci}/${v}">${bk} ${c},${v}${v2?'-'+v2:''}</a>`});
+  s=cqBibLinks(s);
   s=s.replace(/\[\[\s*(L\d{2}-\d{5})\s*\]\]/g,(m,id)=>cqCite(id,src));
   return s}
 function cqCite(id,src){const s=src&&src[id],l=s&&CQ.lib[s.l]||CQ.lib[id.split('-')[0]];const lab=l?(l.corto+' · '+l.titulo):id;
@@ -237,7 +248,10 @@ function cqPaint(){const M=$('#main');if(!/^#\/cq(\/|$)/.test(location.hash))ret
   $('#cqnew').onclick=()=>{if(CQrun)return;cqNew();cqPaint()};
   M.querySelectorAll('.cqej .chip').forEach(b=>b.onclick=()=>{ta.value=b.textContent;grow();ta.focus()});
   if(t)cqBindActions(M,t,false);
-  if(t&&t.turns.length)setTimeout(()=>window.scrollTo(0,document.body.scrollHeight),0)}
+  const back=CQ_POS[location.hash];delete CQ_POS[location.hash];
+  if(back!=null)setTimeout(()=>window.scrollTo(0,back),0);else if(t&&t.turns.length)setTimeout(()=>window.scrollTo(0,document.body.scrollHeight),0)}
+const CQ_POS={};
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a.cqb,a.cqc');if(a&&/^#\/cq/.test(location.hash))CQ_POS[location.hash]=window.scrollY},true);
 async function renderCQ(){setHead('Consultas','#/');$('#fab').style.display='none';$('#main').innerHTML='<p class="mut" style="text-align:center">Cargando…</p>';
   try{await cqLoad()}catch(e){$('#main').innerHTML='<p class="cqerr">No se pudieron cargar los datos de Consultas: '+esc(e.message)+'</p>';return}cqPaint()}
 async function renderCQA(id){setHead(id?'Consulta archivada':'Consultas archivadas','#/cq'+(id?'a':''));$('#fab').style.display='none';await cqLoad();const A=cqArch();const M=$('#main');
@@ -245,6 +259,7 @@ async function renderCQA(id){setHead(id?'Consulta archivada':'Consultas archivad
     M.querySelectorAll('.cqai .x').forEach(b=>b.onclick=()=>{if(cqDelete(b.dataset.id))renderCQA()});return}
   const t=A.find(x=>x.id===id);if(!t){M.innerHTML='<p class="mut">No existe esa consulta.</p>';return}
   M.innerHTML='<div class="cqthr">'+t.turns.map((x,i)=>cqTurnHtml(x,'x'+i,t.src)).join('')+'</div>'+cqActions(t,true)+'<div class="row"><button class="btn" id="cqcont">💬 Seguir preguntando sobre esto</button></div>';
+  {const bp=CQ_POS[location.hash];delete CQ_POS[location.hash];if(bp!=null)setTimeout(()=>window.scrollTo(0,bp),0)}
   cqBindActions(M,t,true);$('#cqcont').onclick=()=>{if(CQrun)return;CQcur=JSON.parse(JSON.stringify(t));cqSave();location.hash='#/cq'}}
 async function renderCQT(id){$('#fab').style.display='none';const M=$('#main');M.innerHTML='<p class="mut" style="text-align:center">Cargando…</p>';
   await cqLoad();const m=/^(L\d+)-(\d+)$/.exec(id||'');const l=m&&CQ.lib[m[1]];if(!l){M.innerHTML='<p class="mut">Texto no encontrado.</p>';return}
@@ -254,8 +269,8 @@ async function renderCQT(id){$('#fab').style.display='none';const M=$('#main');M
   let ps=null,pu=null;
   for(const c of sh){const sec=(c.sec||[]).join(' › ');if(sec!==ps){h+=`<h2>${esc((c.sec||[]).slice(-1)[0]||'')}</h2>`;if((c.sec||[]).length>1)h+=`<p class="cqsec">${esc(c.sec.slice(0,-1).join(' › '))}</p>`;ps=sec;pu=null}
     if(c.sub&&c.sub!==pu){h+=`<h3>${esc(c.sub)}</h3>`;pu=c.sub}
-    h+=`<p id="q${c.id}"${c.id===id?' class="cqhere"':''}>${c.pag?`<span class="cqpg">p. ${c.pag}</span>`:''}${esc(c.t)}</p>`;
-    if(c.notas&&c.notas.length)h+='<div class="cqn">'+c.notas.map(x=>'<p>'+esc(x)+'</p>').join('')+'</div>'}
+    h+=`<p id="q${c.id}"${c.id===id?' class="cqhere"':''}>${c.pag?`<span class="cqpg">p. ${c.pag}</span>`:''}${cqBibLinks(esc(c.t))}</p>`;
+    if(c.notas&&c.notas.length)h+='<div class="cqn">'+c.notas.map(x=>'<p>'+cqBibLinks(esc(x))+'</p>').join('')+'</div>'}
   if(k<l.shards-1)h+=`<p class="dnx"><a href="#/cqt/${m[1]}-${String((k+1)*S).padStart(5,'0')}">Texto siguiente ›</a></p>`;
   M.innerHTML=h+'</div>';const p=document.getElementById('q'+id);if(p&&n%S){p.scrollIntoView({block:'start'});window.scrollBy(0,-70)}}
 function renderCQS(){setHead('Ajustes de Consultas','#/cq');$('#fab').style.display='none';const M=$('#main');const k=cqKey(),mo=cqModel();

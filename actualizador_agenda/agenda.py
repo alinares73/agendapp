@@ -22,27 +22,41 @@ def _rep(src, old, new):
         sys.exit('agenda.py: no encuentro en index.html (%d veces):\n   %s' % (src.count(old), old[:120]))
     return src.replace(old, new)
 
+def _rep1(src, old, new, done):
+    """Cambia old por new; si ya está cambiado (aparece «done»), no hace nada."""
+    if done in src: return src
+    return _rep(src, old, new)
+
 def parchear_index(src, cqv=None):
     cqv = cqv or version_consultas()
     js = MARCA + '\n' + open(os.path.join(AQUI, 'js', 'qrcode.min.js'), encoding='utf-8').read() + '\n' + open(os.path.join(AQUI, 'js', 'consultas.js'), encoding='utf-8').read().replace('__CQV__', cqv) + '\n' + FIN
     css = CMARCA + open(os.path.join(AQUI, 'js', 'consultas.css'), encoding='utf-8').read() + CFIN
-    if MARCA in src:   # ya es la app Agenda: solo se renueva el código de Consultas
-        a, b = src.index(MARCA), src.index(FIN) + len(FIN); src = src[:a] + js + src[b:]
-        a, b = src.index(CMARCA), src.index(CFIN) + len(CFIN); return src[:a] + css + src[b:]
     # nombre
     src = re.sub(r'<title>[^<]*</title>', '<title>Agenda</title>', src, count=1)
     src = re.sub(r'<h1 id="ht">[^<]*</h1>', '<h1 id="ht">Agenda</h1>', src, count=1)
     src = src.replace("setHead('Diario',iso===today?'':'#/')", "setHead('Agenda',iso===today?'':'#/')")
     src = src.replace('<meta name="description" content="Diario con meditación diaria">', '<meta name="description" content="Agenda: liturgia, meditación y consultas sobre el Evangelio">')
     # portada: Sagrada Escritura y Meditación diaria en una línea; Consultas al final, a lo ancho
-    src = _rep(src, """'<div class="row one"><a class="btn" href="#/biblia">📖 Sagrada Escritura</a></div><div class="row one med"><a class="btn" href="#/med/'+iso+'">🙏 Meditación diaria</a></div><div class="row two"><a class="btn" href="#/docs">📚 Libros</a><a class="btn" href="#/elyyo">🕊️ Él y yo</a></div>'""",
-                """'<div class="row two"><a class="btn" href="#/biblia">📖 Sagrada Escritura</a><a class="btn" href="#/med/'+iso+'">🙏 Meditación diaria</a></div><div class="row two"><a class="btn" href="#/docs">📚 Libros</a><a class="btn" href="#/elyyo">🕊️ Él y yo</a></div><div class="row one cqh"><a class="btn" href="#/cq">💬 Consultas</a></div>'""")
+    src = _rep1(src, """'<div class="row one"><a class="btn" href="#/biblia">📖 Sagrada Escritura</a></div><div class="row one med"><a class="btn" href="#/med/'+iso+'">🙏 Meditación diaria</a></div><div class="row two"><a class="btn" href="#/docs">📚 Libros</a><a class="btn" href="#/elyyo">🕊️ Él y yo</a></div>'""",
+                """'<div class="row two"><a class="btn" href="#/biblia">📖 Sagrada Escritura</a><a class="btn" href="#/med/'+iso+'">🙏 Meditación diaria</a></div><div class="row two"><a class="btn" href="#/docs">📚 Libros</a><a class="btn" href="#/elyyo">🕊️ Él y yo</a></div><div class="row one cqh"><a class="btn" href="#/cq">💬 Consultas</a></div>'""", 'href="#/cq">💬 Consultas')
     # rutas
-    src = _rep(src, "  else if(k==='docs'){setHead('Libros','#/','doc');renderDocs()}",
-               "  else if(k==='docs'){setHead('Libros','#/','doc');renderDocs()}\n  else if(k==='cq'){renderCQ()}\n  else if(k==='cqa'){renderCQA(h[1])}\n  else if(k==='cqt'){renderCQT(h[1])}\n  else if(k==='cqs'){renderCQS()}")
-    src = _rep(src, '\nfunction renderDocs(){', '\n' + js + '\nfunction renderDocs(){')
-    src = _rep(src, '</style>', css + '</style>')
+    src = _rep1(src, "  else if(k==='docs'){setHead('Libros','#/','doc');renderDocs()}",
+               "  else if(k==='docs'){setHead('Libros','#/','doc');renderDocs()}\n  else if(k==='cq'){renderCQ()}\n  else if(k==='cqa'){renderCQA(h[1])}\n  else if(k==='cqt'){renderCQT(h[1])}\n  else if(k==='cqs'){renderCQS()}", "else if(k==='cq'){renderCQ()}")
+    # «←» desde la Biblia o desde un texto abierto en Consultas vuelve a la consulta (y no al índice del libro)
+    src = _rep1(src, "if(useNav&&NAV.length>1&&/^(#\\/d|#\\/$)/.test(NAV[NAV.length-2]||''))goBack(backHash);",
+               "if(useNav&&NAV.length>1&&/^(#\\/d|#\\/$|#\\/cq)/.test(NAV[NAV.length-2]||''))goBack(backHash);", "|#\\/cq)/.test(NAV")
+    # código y estilos de Consultas
+    if MARCA in src:
+        a, b = src.index(MARCA), src.index(FIN) + len(FIN); src = src[:a] + js + src[b:]
+    else: src = _rep(src, '\nfunction renderDocs(){', '\n' + js + '\nfunction renderDocs(){')
+    if CMARCA in src:
+        a, b = src.index(CMARCA), src.index(CFIN) + len(CFIN); src = src[:a] + css + src[b:]
+    elif CSS_VIEJO_INI in src:   # primera versión, sin marcas
+        a = src.index(CSS_VIEJO_INI); b = src.index('</style>', a); src = src[:a] + css + src[b:]
+    else: src = _rep(src, '</style>', css + '</style>')
     return src
+
+CSS_VIEJO_INI = '.row.one.cqh{margin-top:12px}'
 
 def parchear_sw(txt, cqv=None):
     cqv = cqv or version_consultas()
