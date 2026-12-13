@@ -398,6 +398,7 @@ def main():
     # 4. sw.js y manifest
     C = json.loads(re.search(r'const CAT=(\{.*?\});\nconst MEDI=', out, re.S).group(1))
     salt = b''.join(open(os.path.join(DST, f), 'rb').read() for f in ICONS if os.path.exists(os.path.join(DST, f)))
+    salt += hashlib.md5(out.encode('utf-8')).digest()   # cualquier cambio de index.html (p. ej. la portada) renueva la caché
     sw = parchear_sw(open(os.path.join(DIA, 'sw.js'), encoding='utf-8').read(), metas, C['docs'], salt)
     write_if_changed(os.path.join(DST, 'sw.js'), agenda.parchear_sw(sw))
     man = json.load(open(os.path.join(DIA, 'manifest.webmanifest'), encoding='utf-8'))
