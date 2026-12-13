@@ -235,7 +235,7 @@ function cqBindActions(root,t,inArch){root.querySelectorAll('.cqact [data-a]').f
   else if(a==='del'&&cqDelete(t.id)){if(inArch)location.hash='#/cqa';else{delete t.arch;cqPaint()}}})}
 const CQ_EJ=['Lc 3,4-7: contexto histórico','El hijo pródigo: ideas de exégesis','Compara Mt 5,3-12 con Lc 6,20-26','¿Qué significa «raza de víboras»?','Primera multiplicación de los panes: AT y paralelos'];
 function cqPaint(){const M=$('#main');if(!/^#\/cq(\/|$)/.test(location.hash))return;const t=CQcur;
-  let h='<div class="cqtop"><button class="btn" id="cqnew">＋ Nueva</button><a class="btn" href="#/cqa">🗄 Archivo ('+cqArch().length+')</a><a class="btn" href="#/cqs" aria-label="Ajustes de Consultas">⚙</a></div>';
+  let h='<div class="cqtop"><button class="btn" id="cqnew">＋ Nueva</button><a class="btn" href="#/cqa">🗄 Archivo ('+cqArch().length+')</a><button class="btn" id="cqaa" aria-label="Tamaño de letra y tema" title="Tamaño de letra y tema">Aa</button><a class="btn" href="#/cqs" aria-label="Ajustes de Consultas" title="Clave de la API y modelo">🔑</a></div>';
   if(!cqKey())h+='<div class="card cqkey"><b>Falta la clave de la API de Claude</b><p>Las consultas usan la API de Claude con tu propia clave. Configúrala una vez en <a href="#/cqs">⚙ Ajustes de Consultas</a>.</p></div>';
   if(!t||!t.turns.length)h+='<h2 class="hero">Consultas</h2><p class="sub">Pregunta qué dicen los autores sobre un pasaje del Evangelio: por su cita, por su nombre, por una expresión, o compara pasajes.</p><div class="cqej">'+CQ_EJ.map(x=>`<button class="chip">${esc(x)}</button>`).join('')+'</div>';
   else{h+='<div class="cqthr">'+t.turns.map((x,i)=>cqTurnHtml(x,i,t.src)).join('')+'</div>';if(!CQrun&&t.turns.some(x=>x.a))h+=cqActions(t,false)}
@@ -245,6 +245,7 @@ function cqPaint(){const M=$('#main');if(!/^#\/cq(\/|$)/.test(location.hash))ret
   const send=()=>{const q=ta.value.trim();if(!q||CQrun)return;LS.set('cq.draft','');cqAsk(q)};
   ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!('ontouchstart' in window)){e.preventDefault();send()}};
   if($('#cqsend'))$('#cqsend').onclick=send;if($('#cqstop'))$('#cqstop').onclick=()=>CQrun&&CQrun.ctrl.abort();
+  $('#cqaa').onclick=()=>openSheet();
   $('#cqnew').onclick=()=>{if(CQrun)return;cqNew();cqPaint()};
   M.querySelectorAll('.cqej .chip').forEach(b=>b.onclick=()=>{ta.value=b.textContent;grow();ta.focus()});
   if(t)cqBindActions(M,t,false);
@@ -254,14 +255,14 @@ const CQ_POS={};
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a.cqb,a.cqc');if(a&&/^#\/cq/.test(location.hash))CQ_POS[location.hash]=window.scrollY},true);
 async function renderCQ(){setHead('Consultas','#/');$('#fab').style.display='none';$('#main').innerHTML='<p class="mut" style="text-align:center">Cargando…</p>';
   try{await cqLoad()}catch(e){$('#main').innerHTML='<p class="cqerr">No se pudieron cargar los datos de Consultas: '+esc(e.message)+'</p>';return}cqPaint()}
-async function renderCQA(id){setHead(id?'Consulta archivada':'Consultas archivadas','#/cq'+(id?'a':''));$('#fab').style.display='none';await cqLoad();const A=cqArch();const M=$('#main');
+async function renderCQA(id){setHead(id?'Consulta archivada':'Consultas archivadas','#/cq'+(id?'a':''));await cqLoad();const A=cqArch();const M=$('#main');
   if(!id){M.innerHTML='<h2 class="t">Consultas archivadas</h2>'+(A.length?A.map(t=>`<div class="cqai"><a href="#/cqa/${t.id}"><small>${new Date(t.f).toLocaleDateString('es-ES',{day:'numeric',month:'short',year:'numeric'})}${t.turns.length>1?' · '+t.turns.length+' preguntas':''}</small>${esc(cqTitle(t))}</a><button class="x" data-id="${t.id}" aria-label="Eliminar">🗑</button></div>`).join(''):'<p class="mut">Aún no has archivado ninguna consulta. Usa «🗄 Archivar» debajo de una respuesta.</p>');
     M.querySelectorAll('.cqai .x').forEach(b=>b.onclick=()=>{if(cqDelete(b.dataset.id))renderCQA()});return}
   const t=A.find(x=>x.id===id);if(!t){M.innerHTML='<p class="mut">No existe esa consulta.</p>';return}
   M.innerHTML='<div class="cqthr">'+t.turns.map((x,i)=>cqTurnHtml(x,'x'+i,t.src)).join('')+'</div>'+cqActions(t,true)+'<div class="row"><button class="btn" id="cqcont">💬 Seguir preguntando sobre esto</button></div>';
   {const bp=CQ_POS[location.hash];delete CQ_POS[location.hash];if(bp!=null)setTimeout(()=>window.scrollTo(0,bp),0)}
   cqBindActions(M,t,true);$('#cqcont').onclick=()=>{if(CQrun)return;CQcur=JSON.parse(JSON.stringify(t));cqSave();location.hash='#/cq'}}
-async function renderCQT(id){$('#fab').style.display='none';const M=$('#main');M.innerHTML='<p class="mut" style="text-align:center">Cargando…</p>';
+async function renderCQT(id){const M=$('#main');M.innerHTML='<p class="mut" style="text-align:center">Cargando…</p>';
   await cqLoad();const m=/^(L\d+)-(\d+)$/.exec(id||'');const l=m&&CQ.lib[m[1]];if(!l){M.innerHTML='<p class="mut">Texto no encontrado.</p>';return}
   setHead(l.titulo,'#/cq',true);const S=CQ.cat.shard,n=+m[2],k=Math.floor(n/S);const sh=await cqShard(m[1],k);
   let h=`<div class="doc cqrd"><p class="cqbk"><b>${esc(l.titulo)}</b><br>${esc(l.autor)}</p>`;
