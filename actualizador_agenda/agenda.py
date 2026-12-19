@@ -29,8 +29,8 @@ def _rep1(src, old, new, done):
 
 def parchear_index(src, cqv=None):
     cqv = cqv or version_consultas()
-    js = MARCA + '\n' + open(os.path.join(AQUI, 'js', 'qrcode.min.js'), encoding='utf-8').read() + '\n' + open(os.path.join(AQUI, 'js', 'consultas.js'), encoding='utf-8').read().replace('__CQV__', cqv) + '\n' + FIN
-    css = CMARCA + open(os.path.join(AQUI, 'js', 'consultas.css'), encoding='utf-8').read() + CFIN
+    js = MARCA + '\n' + open(os.path.join(AQUI, 'js', 'qrcode.min.js'), encoding='utf-8').read() + '\n' + open(os.path.join(AQUI, 'js', 'consultas.js'), encoding='utf-8').read().replace('__CQV__', cqv) + '\n' + open(os.path.join(AQUI, 'js', 'marcadores.js'), encoding='utf-8').read() + '\n' + FIN
+    css = CMARCA + open(os.path.join(AQUI, 'js', 'consultas.css'), encoding='utf-8').read() + open(os.path.join(AQUI, 'js', 'marcadores.css'), encoding='utf-8').read() + CFIN
     # nombre
     src = re.sub(r'<title>[^<]*</title>', '<title>Agenda</title>', src, count=1)
     src = re.sub(r'<h1 id="ht">[^<]*</h1>', '<h1 id="ht">Agenda</h1>', src, count=1)
@@ -45,6 +45,13 @@ def parchear_index(src, cqv=None):
     # «←» desde la Biblia o desde un texto abierto en Consultas vuelve a la consulta (y no al índice del libro)
     src = _rep1(src, "if(useNav&&NAV.length>1&&/^(#\\/d|#\\/$)/.test(NAV[NAV.length-2]||''))goBack(backHash);",
                "if(useNav&&NAV.length>1&&/^(#\\/d|#\\/$|#\\/cq)/.test(NAV[NAV.length-2]||''))goBack(backHash);", "|#\\/cq)/.test(NAV")
+    # libro Oraciones (docs/Oraciones, generado con oraciones.py) y sus marcadores
+    src = libro_oraciones(src)
+    src = _rep1(src, '<button id="hstar" aria-label="Puntos marcados" style="display:none">★</button>',
+                '<button id="hstar" aria-label="Puntos marcados" style="display:none">★</button><button id="hobm" aria-label="Marcar esta oración" style="display:none">☆</button>', 'id="hobm"')
+    src = _rep1(src, "$('#hstar').style.display=doc==='ElYo'?'':'none';", "$('#hstar').style.display=doc==='ElYo'?'':'none';mkDoc(doc,k);", 'mkDoc(doc,k);')
+    src = _rep1(src, "$('#hstar').style.display='none';bar(null);", "$('#hstar').style.display='none';if($('#hobm'))$('#hobm').style.display='none';window.onscroll=null;bar(null);", "$('#hobm').style.display='none';window.onscroll=null;")
+    src = _rep1(src, "  else if(k==='cq'){renderCQ()}", "  else if(k==='obm'){renderMK()}\n  else if(k==='cq'){renderCQ()}", "k==='obm'")
     # código y estilos de Consultas
     if MARCA in src:
         a, b = src.index(MARCA), src.index(FIN) + len(FIN); src = src[:a] + js + src[b:]
@@ -58,8 +65,27 @@ def parchear_index(src, cqv=None):
 
 CSS_VIEJO_INI = '.row.one.cqh{margin-top:12px}'
 
+def meta_oraciones():
+    p = os.path.join(AQUI, 'oraciones', 'meta.json')
+    return json.load(open(p, encoding='utf-8')) if os.path.exists(p) and os.path.isdir(os.path.join(APP, 'docs', 'Oraciones')) else None
+
+def libro_oraciones(src):
+    """Añade el libro Oraciones al catálogo de libros (CAT.docs) del index.html."""
+    m = meta_oraciones()
+    if not m: return src
+    mm = re.search(r'const CAT=(\{.*?\});\n', src, re.S)
+    C = json.loads(mm.group(1)); C['docs']['Oraciones'] = m
+    return src[:mm.start(1)] + json.dumps(C, ensure_ascii=False, separators=(',', ':')) + src[mm.end(1):]
+
+def sw_oraciones(txt):
+    m = meta_oraciones(); d = re.search(r"const DOCV=(\{.*?\});", txt)
+    if not m or not d: return txt
+    v = json.loads(d.group(1)); v['Oraciones'] = m['v']
+    return txt[:d.start(1)] + json.dumps(v, ensure_ascii=False) + txt[d.end(1):]
+
 def parchear_sw(txt, cqv=None):
     cqv = cqv or version_consultas()
+    txt = sw_oraciones(txt)
     txt = re.sub(r"const CACHE='[^']*';", "const CACHE='agenda';\nconst CQV='%s';" % cqv, txt, count=1)
     txt = txt.replace("k.startsWith('diariomed')", "k.startsWith('agenda')")
     txt = txt.replace("const isData=u=>/\\/(data|docs)\\//.test(u.pathname);", "const isData=u=>/\\/(data|docs|consultas)\\//.test(u.pathname);")
@@ -79,6 +105,7 @@ if __name__ == '__main__':
     if o != s: open(p, 'w', encoding='utf-8', newline='').write(o)
     p = os.path.join(APP, 'sw.js'); s = open(p, encoding='utf-8').read()
     if "const CACHE='agenda'" in s:   # ya parcheado: nueva versión de los datos y del código
+        s = sw_oraciones(s)
         s = re.sub(r"const CQV='[^']*';", "const CQV='%s';" % cqv, s)
         s = re.sub(r"const BUILD='[^']*';", "const BUILD='a%s';" % hashlib.md5(o.encode()).hexdigest()[:10], s)
         open(p, 'w', encoding='utf-8', newline='').write(s)

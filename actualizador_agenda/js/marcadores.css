@@ -1,0 +1,8 @@
+header #hobm{background:none;border:0;color:var(--fg);font-size:22px;padding:0 10px;cursor:pointer;flex:none}header #hobm.on{color:#e8b22b}
+.mkbox{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;margin:0 0 16px;font-family:var(--ui)}
+.mkbox b{display:block;font:600 calc(var(--fs)*.8) var(--ui);color:#e8b22b;margin-bottom:6px}
+.mkbox a{display:block;padding:7px 0;border-top:1px solid var(--bd);color:var(--link);text-decoration:none;font:calc(var(--fs)*.9)/1.35 var(--ff)}
+.mkbox a.mkall{font:calc(var(--fs)*.7) var(--ui);color:var(--mut);text-align:right}.mkbox .mut{font-size:calc(var(--fs)*.75)}
+.mki{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--bd)}.mki a{flex:1;color:var(--fg);text-decoration:none;font:calc(var(--fs)*.95)/1.35 var(--ff)}
+.mki small{display:block;color:var(--mut);font:calc(var(--fs)*.65) var(--ui);margin-top:2px}.mki span{display:flex;gap:6px}.mki .btn{min-height:40px;width:40px;padding:0;font-size:16px}
+.mkrow{margin:0 0 14px}

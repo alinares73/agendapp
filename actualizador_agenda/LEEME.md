@@ -68,3 +68,12 @@ Se suma algo si hay varias citas o claves del mismo pasaje.
   textos_de_cita, buscar_texto (texto completo; la primera vez descarga todos los libros, unos 50 MB)
   y leer_contexto. Las citas textuales llevan [[id]] y enlazan con el texto en su libro (#/cqt/id).
 - Las consultas archivadas se guardan en el propio navegador (localStorage), no en la carpeta.
+
+## Libro «Oraciones» y sus marcadores
+- `docs/Oraciones` sale de `Oraciones.pdb` (en `Diario app/actualizador/pdb`) con `python oraciones.py`:
+  usa el actualizador del Diario (sin tocarlo) para conservar los enlaces a la Biblia y a los demás libros.
+  Solo hace falta repetirlo si cambia Oraciones.pdb; luego `python agenda.py` (o `generar.py`).
+- `agenda.py` lo añade al catálogo de libros y a la caché (`oraciones/meta.json`).
+- Marcadores: en el libro, ☆ arriba a la derecha marca la oración que se está leyendo; la lista está al
+  principio del libro, en Libros → «★ Marcadas» y en `#/obm`. Se guardan en el navegador (clave `obm`).
+  Código: `js/marcadores.js` y `js/marcadores.css`.
