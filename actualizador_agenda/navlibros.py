@@ -77,7 +77,7 @@ class Libro:
         if t == 0: return 'Inicio'
         j = bisect.bisect_left(self.O, t); got = []; skipped = 0
         for k in range(j, min(j + prof, len(self.P))):
-            if not self.T[k] or re.fullmatch(r'[\d\s.,;:«»()\-–]*', self.T[k]): continue
+            if not self.T[k] or 'ÿ' in self.T[k] or re.fullmatch(r'[\d\s.,;:«»()\-–]*', self.T[k]): continue
             if self.is_nav(k):
                 if got: break
                 if skipped == 0 and not self.is_imgbar(k):
@@ -127,6 +127,103 @@ class Libro:
             k += 1
         return out
 
+MAYUS = ['Dios', 'Iglesia', 'Espíritu Santo', 'Jesucristo', 'Cristo', 'Jesús', 'Padre', 'Hijo', 'María', 'Señor', 'Poncio Pilato',
+         'Virgen', 'Santísima Trinidad', 'Evangelio', 'Antiguo Testamento', 'Sagrada Escritura', 'Escrituras', 'Israel', 'Amén', 'Credo', 'Ley']
+def frase(t):
+    """«Art. 1: LA REVELACIÓN DE DIOS» → «Art. 1: La revelación de Dios»."""
+    m = re.match(r'^((?:Art\.|Párrafo)\s*\d+:?\s*|C\.\s*\d+º:?\s*)?(.*)$', t)
+    pre, cuerpo = m.group(1) or '', m.group(2)
+    letras = [c for c in cuerpo if c.isalpha()]
+    if not letras or sum(c.isupper() for c in letras) < 0.8 * len(letras): return t
+    c = cuerpo.lower(); i = next(j for j, ch in enumerate(c) if ch.isalpha()); c = c[:i] + c[i].upper() + c[i + 1:]
+    for w in MAYUS: c = re.sub(r'\b' + re.escape(w.lower()) + r'\b', w, c)
+    c = c.replace('espiritu santo', 'Espíritu Santo').replace(' unico ', ' único ')
+    return pre + c
+
+ROMANO = re.compile(r'^(?:[IVX]+\b|Resumen\b)')
+def indice_catecismo(L):
+    """Índice del Catecismo sacado del «Índice general» del libro: partes, secciones, capítulos, artículos,
+    párrafos y apartados, cada uno con su número del Catecismo, del Compendio y de YouCat."""
+    ini = L.links(bisect.bisect_left(L.O, 38))   # «Índice general • Compendio • YouCat • Temático…»
+    otros = [[o, t] for dd, o, img, t in ini if dd == L.doc and o]
+    comp = next((o for o, t in otros if t.startswith('Compendio')), None)
+    yc = next((o for o, t in otros if t.startswith('YouCat')), None)
+    # páginas del índice detallado (primer enlace de cada línea del índice general)
+    pags = []
+    k = bisect.bisect_left(L.O, 38) + 1
+    while k < len(L.P) and L.P[k][0] < (comp or 10**9):
+        ls = L.links(k)
+        if ls and ls[0][1] not in pags and ls[0][1] > 1000000: pags.append(ls[0][1])
+        k += 1
+    # zonas del libro: texto del Catecismo, del Compendio y de YouCat (por los números de la primera línea)
+    k0 = next(k for k in range(len(L.P)) if L.P[k][0] >= pags[0])
+    def tipo(o, n):
+        return None
+    pre = []
+    for k in range(bisect.bisect_left(L.O, 38) + 1, len(L.P)):
+        if L.P[k][0] >= (comp or 0): break
+        ls = L.links(k)
+        if ls and not re.search(r'\(', L.T[k]) and ls[0][1] < 1000000: pre.append([ls[0][1], ls[0][3], []])
+    # límites de las tres obras: el Compendio empieza en su n.º 1 y YouCat en su n.º 1
+    lin = next(k for k in range(k0, len(L.P)) if '•' in L.T[k] and len(L.links(k)) >= 3)
+    nums0 = sorted(o for dd, o, img, t in L.links(lin)[1:])
+    limC, limY = nums0[1], nums0[2]          # inicio del texto del Compendio y de YouCat
+    def numeros(k):
+        r = [None, None, None]
+        for dd, o, img, t in L.links(k)[(0 if '(' in L.T[k].split(' (')[0] else 0):]:
+            m = re.match(r'\s*(\d+)', t)
+            if not m: continue
+            i = 2 if o >= limY else 1 if o >= limC else 0
+            if r[i] is None: r[i] = [int(m.group(1)), o]
+        return r
+    partes = []; nodo = {}
+    ORD = ['Primera', 'Segunda', 'Tercera', 'Cuarta']
+    def hijo(padre, n): padre[2].append(n); return n
+    for p0 in pags:
+        k = bisect.bisect_left(L.O, p0); k += 1; npar = 0
+        parte = sec = cap = art = par = None
+        while k < len(L.P):
+            if k > bisect.bisect_left(L.O, p0) + 1 and 'id="o' in L.P[k][1] and L.P[k][0] in pags: break
+            h, t = L.P[k][2], L.T[k]
+            if t.startswith('Catecismo de la Iglesia') and k > bisect.bisect_left(L.O, p0) + 2: break
+            if t.startswith('Índice general') or (p0 < limC <= L.P[k][0]) or any(q > p0 and L.P[k][0] >= q for q in pags): break
+            k += 1
+            if not t or 'class="img"' in h or 'class="mk"' in h or '(' not in t and '1.08em' not in h: continue
+            num = numeros(k - 1); ls = L.links(k - 1)
+            o = num[0][1] if num[0] else (ls[0][1] if ls else None)
+            if o is None: continue
+            tit = frase(re.sub(r'\s*\(\s*[\d\s•)]*\)?\s*$', '', t).strip()).replace('C. ', 'Cap. ', 1)
+            n = [o, tit, [], num]
+            if '1.08em' in h:
+                npar += 1
+                if npar == 1:
+                    nm = norm(tit)
+                    parte = next((x for x in partes if norm(x[1]).endswith(nm)), None)
+                    if not parte:
+                        parte = [o, f'{ORD[len(partes)]} parte: {tit}' if len(partes) < 4 else tit, [], num]; partes.append(parte)
+                    elif any(num) and not any(parte[3]): parte[3] = num
+                    sec = cap = art = par = None; continue
+                sec = hijo(parte, [o, f'{ORD[len(parte[2])]} sección: {tit}', [], num]); cap = art = par = None; continue
+            dest = parte if sec is None else sec
+            if t.startswith('C. '): cap = hijo(dest, n); art = par = None
+            elif t.startswith('Art.'): art = hijo(cap or dest, n); par = None
+            elif t.startswith('Párrafo'): par = hijo(art or cap or dest, n)
+            elif ROMANO.match(t): hijo(par or art or cap or dest, n)
+            else: art = hijo(cap or dest, n); par = None
+    for pt in partes:
+        if not any(pt[3]) and pt[2]: pt[3] = pt[2][0][3]
+    # Apéndice
+    ap = next((p for p in pags if 'Apéndice' in L.rotulo(p) or 'Apéndice' in ' '.join(L.T[bisect.bisect_left(L.O, p):bisect.bisect_left(L.O, p) + 4])), None)
+    arbol = pre + partes
+    if ap:
+        j = bisect.bisect_left(L.O, ap); hs = []
+        for k in range(j, j + 8):
+            ls = L.links(k)
+            if len(ls) == 1 and not ls[0][2] and ls[0][1] > ap and ls[0][3] not in [h[1] for h in hs]: hs.append([ls[0][1], ls[0][3], [], [None, None, None]])
+        arbol.append([ap, 'Apéndice', hs, [None, None, None]])
+    return {'t': arbol, 'x': [x for x in otros if 'ndice general' not in x[1]], 'r': [[min(x[0] for x in pre) if pre else 0, limC]],
+            'n': ['Catecismo', 'Compendio', 'YouCat']}
+
 def construir(d, doc, titulo='', maxnodos=4000, maxprof=4):
     L = Libro(d, doc, titulo)
     if not L.P: return None
@@ -135,7 +232,9 @@ def construir(d, doc, titulo='', maxnodos=4000, maxprof=4):
         if o not in lab:
             r = L.rotulo(o)
             lab[o] = r or texto
-        return lab[o] if img or not texto or len(texto) < 3 else texto
+        if img or not texto or len(texto) < 3: return lab[o]
+        r = lab[o] or ''
+        return r if r and len(r) < 60 and norm(texto) in norm(r) else texto
     # rótulos de todos los enlaces-imagen del libro (también los que apuntan a otros libros se dejan como están)
     for k in range(len(L.P)):
         if 'class="img"' in L.P[k][2]:
@@ -167,8 +266,10 @@ def construir(d, doc, titulo='', maxnodos=4000, maxprof=4):
         n[2] = nuevo
     ordena(raiz)
     resuelve(raiz)
-    anyos(raiz[2])
-    return {'l': {str(k): v for k, v in lab.items() if v}, 't': raiz[2]}
+    raiz[2] = por_tipos(raiz[2])
+    res = {'l': {str(k): v for k, v in lab.items() if v}, 't': raiz[2]}
+    if doc == 'Catecismo': res.update(indice_catecismo(L))
+    return res
 
 ANYO = re.compile(r'\b(1[89]\d\d|20\d\d)\b')
 def anyos(nodos):
@@ -185,6 +286,27 @@ def anyos(nodos):
                 if best: break
             if best: n[1] = f'{n[1]} {best}'
     for n in nodos: anyos(n[2])
+
+TIPO = re.compile(r'^(.+?)\s+((?:1[89]|20)\d\d)$')
+def por_tipos(nodos):
+    """«Ángelus 2013, Catequesis 2013, …, Ángelus 2014…» → Ángelus [2013, 2014…], Catequesis [2013…]…"""
+    g = {}
+    for n in nodos:
+        m = TIPO.match(n[1])
+        if m: g.setdefault(m.group(1), []).append(n)
+    tipos = [t for t, v in g.items() if len(v) >= 2]
+    if len(tipos) < 2: return nodos
+    out = []; resto = []; hecho = set()
+    for n in nodos:
+        m = TIPO.match(n[1])
+        if m and m.group(1) in tipos:
+            t = m.group(1)
+            if t in hecho: continue
+            hecho.add(t)
+            anos = sorted(g[t], key=lambda x: TIPO.match(x[1]).group(2))
+            out.append([anos[0][0], t, [[a[0], TIPO.match(a[1]).group(2), a[2]] for a in anos]])
+        else: resto.append(n)
+    return out + resto
 
 def hashes(app):
     res = {}

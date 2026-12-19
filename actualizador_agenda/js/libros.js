@@ -11,8 +11,9 @@ function lbNav(doc){
     if(!n) return null;
     // lista plana (orden de lectura) con profundidad y padre
     const F = [], P = new Map();
-    (function rec(ts, d, par){ for(const t of ts){ const e = {o: t[0], l: t[1], d, par, h: t[2]}; F.push(e); P.set(t[0], e); rec(t[2], d + 1, e) } })(n.t, 0, null);
-    F.sort((a, b) => a.o - b.o || b.d - a.d);
+    n.R = [];
+    (function rec(ts, d, par, sib){ ts.forEach((t, i) => { const e = {o: t[0], l: t[1], d, par, i, sib, k: [], nu: t[3]}; F.push(e); sib.push(e); if(!P.has(t[0]) || P.get(t[0]).d > d) P.set(t[0], e); rec(t[2], d + 1, e, e.k) }) })(n.t, 0, null, n.R);
+    F.sort((a, b) => a.o - b.o || a.d - b.d);
     n.F = F; n.P = P; return n;
   }).catch(() => { LBN.delete(doc); return null }));
   return LBN.get(doc);
@@ -27,10 +28,20 @@ function lbCorto(l){
 }
 /* nodo del índice en el que está la posición o (el más profundo que empiece antes) */
 function lbEn(n, o){ let c = null; for(const e of n.F){ if(e.o <= o) c = e; else break } return c }
+function lbNom(x){ return /^\d{4}$/.test(x.l) && x.par ? x.par.l + ' ' + x.l : x.l }
+function lbEnRango(n, o){ return !n.r || n.r.some(([a, b]) => o >= a && o < b) }
+/* hermano anterior/siguiente en el índice; al llegar al borde, el primo (último o primer hijo del hermano del padre) */
+function lbSalta(e, dir){
+  const j = e.i + dir;
+  if(j >= 0 && j < e.sib.length) return e.sib[j];
+  if(!e.par) return null;
+  let p = lbSalta(e.par, dir); if(!p) return null;
+  while(p.d < e.d && p.k.length) p = dir < 0 ? p.k[p.k.length - 1] : p.k[0];
+  return p;
+}
 function lbVecinos(n, e){
-  if(!e) return {sig: n.F.find(x => x.d === 0)};
-  const L = n.F.filter(x => x.d === e.d), i = L.indexOf(e);
-  return {ant: L[i - 1], sig: L[i + 1]};
+  if(!e) return {sig: n.R[0]};
+  return {ant: lbSalta(e, -1), sig: lbSalta(e, 1)};
 }
 async function lbDoc(doc, k){
   const hix = $('#hix'); if(hix) hix.style.display = 'none';
@@ -57,7 +68,7 @@ async function lbDoc(doc, k){
       const dd = m[1], o = +m[2], key = dd + '/' + o;
       if(vis.has(key)) continue; vis.add(key);
       let lab = dd === doc ? n.l[o] : null;
-      if(!lab && dd !== doc) lab = dTitle(dd);
+      if(!lab && dd !== doc && DOCS[dd]) lab = dTitle(dd);
       if(!lab) lab = a.textContent.trim();
       let cls = '', pre = '', post = '';
       if(dd === doc && o === 0){ lab = 'Inicio'; pre = '⌂ ' }
@@ -75,7 +86,7 @@ async function lbDoc(doc, k){
     div.innerHTML = items.map(x => {
       const c = lbCorto(x.lab);
       if(dias && c.dia) return `<a class="lbc lbd${x.cls}" href="${x.h}" title="${esc(x.lab)}">${c.dia}</a>`;
-      return `<a class="lbc${x.cls}" href="${x.h}" title="${esc(x.lab)}">${esc(x.pre)}${esc(c.t)}${esc(x.post)}</a>`;
+      return `<a class="lbc${x.cls}" href="${x.h}" title="${esc(x.lab)}">${esc(x.pre)}${esc(c.t || x.lab)}${esc(x.post)}</a>`;
     }).join('');
     p.textContent = ''; p.classList.add('lbp'); p.append(div); grupo.slice(1).forEach(q => q.classList.add('lbhid'));
     i = j;
@@ -83,7 +94,7 @@ async function lbDoc(doc, k){
   // enlaces-imagen sueltos dentro del texto: su nombre legible
   for(const a of dx.querySelectorAll('a.img')){
     const m = /#\/d\/([^/]+)\/(\d+)/.exec(a.getAttribute('href') || ''); if(!m) continue;
-    const lab = m[1] === doc ? (+m[2] === 0 ? '⌂ Inicio' : n.l[m[2]]) : dTitle(m[1]);
+    const lab = m[1] === doc ? (+m[2] === 0 ? '⌂ Inicio' : n.l[m[2]]) : (DOCS[m[1]] ? dTitle(m[1]) : null);
     if(lab){ a.textContent = lab + (doc === 'CatenaAurea' && m[1] === doc ? ' ›' : ''); a.title = lab }
   }
   // 2) barra inferior: anterior · índice · siguiente
@@ -92,15 +103,18 @@ async function lbDoc(doc, k){
   let last = null;
   const pinta = () => {
     if(location.hash !== hs && !location.hash.startsWith('#/dp/' + doc + '/')) return;
-    const e = lbEn(n, top()); if(e === last && $('#bar').innerHTML) return; last = e;
-    if(e){ const u = LS.get('lbu', {}); u[doc] = {o: e.o, l: e.l}; LS.set('lbu', u) }
-    const v = lbVecinos(n, e), btn = (x, flecha, cls) => x ? `<a class="btn lbnv ${cls}" href="#/d/${doc}/${x.o}" title="${esc(x.l)}"><span class="lbar">${flecha}</span><small>${esc(x.l)}</small></a>` : `<span class="btn lbnv ${cls}" disabled></span>`;
+    const pos = top(); if(!lbEnRango(n, pos)){ if(last !== 'fuera'){ last = 'fuera'; bar(`<span class="btn lbnv ant" disabled></span><a class="btn lbix" href="#/ix/${doc}" title="Índice">☰</a><span class="btn lbnv sig" disabled></span>`) } return }
+    const e = lbEn(n, pos); if(e === last && $('#bar').innerHTML) return; last = e;
+    if(e){ const u = LS.get('lbu', {}); u[doc] = {o: e.o, l: lbNom(e)}; LS.set('lbu', u) }
+    const v = lbVecinos(n, e), btn = (x, flecha, cls) => x ? `<a class="btn lbnv ${cls}" href="#/d/${doc}/${x.o}" title="${esc(lbNom(x))}"><span class="lbar">${flecha}</span><small>${esc(lbNom(x))}</small></a>` : `<span class="btn lbnv ${cls}" disabled></span>`;
     bar(btn(v.ant, '‹', 'ant') + `<a class="btn lbix" href="#/ix/${doc}" title="Índice">☰</a>` + btn(v.sig, '›', 'sig'));
   };
   pinta();
   let tm = 0; window.onscroll = () => { if(!tm) tm = setTimeout(() => { tm = 0; pinta() }, 150) };
 }
 /* pantalla de índice de un libro: #/ix/LIBRO */
+const LB_IC = [['angelus','🔔'],['regina','🔔'],['catequesis','📖'],['discurso','🎤'],['homilia','⛪'],['mensaje','✉️'],['carta','✉️'],['enciclica','📜'],['escrito','📜'],['tema','🏷️'],['ultimo','🆕'],['joven','🙋'],['sacerdote','✝️'],['liturgia','🕯️'],['oracion','🙏'],['santa marta','🏠'],['varios','🗂️']];
+function lbIcono(l){ const x = l.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); const m = LB_IC.find(([k]) => x.includes(k)); return m ? m[1] : '📁' }
 async function renderIX(doc){
   const M = $('#main'); if(!DOCS[doc]) return notFound();
   setHead(dTitle(doc), '#/docs', 'doc');
@@ -108,25 +122,43 @@ async function renderIX(doc){
   const hs = location.hash, n = await lbNav(doc); if(location.hash !== hs) return;
   if(!n || !n.t.length){ location.replace('#/dp/' + doc + '/0'); return }
   const ul = LS.get('lbu', {})[doc];
+  const href = o => `#/d/${doc}/${o}`;
+  const pills = nu => nu && nu.some(Boolean) ? `<span class="ixn">${nu.map((x, i) => x ? `<a class="ixp c${i}" href="${href(x[1])}" title="${esc((n.n || [])[i] || '')} ${x[0]}">${x[0]}</a>` : `<span class="ixp c${i} vac"></span>`).join('')}</span>` : '';
+  const esAnios = h => h.length >= 2 && h.every(x => /^\d{4}$/.test(x[1]));
   const nodo = (t, d) => {
-    const [o, l, h] = t;
-    if(!h.length) return `<a class="ixi" href="#/d/${doc}/${o}">${esc(l)}</a>`;
-    return `<details class="ixg"${d === 0 && n.t.length <= 3 ? ' open' : ''}><summary><span>${esc(l)}</span><a class="ixgo" href="#/d/${doc}/${o}" title="Abrir">›</a></summary><div class="ixh">${h.map(x => nodo(x, d + 1)).join('')}</div></details>`;
+    const [o, l, h, nu] = t;
+    if(d === 0 && esAnios(h)) return `<details class="ixtipo"><summary><span class="ixic">${lbIcono(l)}</span><span class="ixtl">${esc(l)}<small>${h[0][1]}–${h[h.length - 1][1]}</small></span></summary><div class="ixyrs">${h.map((y, i) => `<button class="ixy" data-i="${i}">${y[1]}</button>`).join('')}</div><div class="ixmes"></div></details>`;
+    if(!h.length) return `<div class="ixi"><a href="${href(o)}">${esc(l)}${pills(nu)}</a></div>`;
+    return `<details class="ixg"${d === 0 && n.t.length <= 3 ? ' open' : ''}><summary><span>${esc(l)}${pills(nu)}</span><a class="ixgo" href="${href(o)}" title="Abrir">›</a></summary><div class="ixh">${h.map(x => nodo(x, d + 1)).join('')}</div></details>`;
   };
   const total = n.F.length;
   M.innerHTML = `<h2 class="t ixt">${esc(dTitle(doc))}</h2>
-    <div class="row ixrow"><a class="btn" href="#/dp/${doc}/0">📖 Portada</a>${ul ? `<a class="btn" href="#/d/${doc}/${ul.o}">↻ Seguir: <small>${esc(ul.l)}</small></a>` : ''}<a class="btn" href="#/dsearch/${doc}">🔍 Buscar</a></div>
+    <div class="row ixrow"><a class="btn" href="#/dp/${doc}/0">📖 Portada</a>${ul ? `<a class="btn" href="${href(ul.o)}">↻ Seguir: <small>${esc(ul.l)}</small></a>` : ''}<a class="btn" href="#/dsearch/${doc}">🔍 Buscar</a></div>
+    ${n.x && n.x.length ? `<div class="ixx">${n.x.map(([o, l]) => `<a href="${href(o)}">${esc(l)}</a>`).join('')}</div>` : ''}
     ${total > 12 ? '<input id="ixq" class="si" type="search" placeholder="Buscar en el índice" autocomplete="off">' : ''}
+    ${n.n ? `<div class="ixleg">Números: ${n.n.map((x, i) => `<span class="ixp c${i}">${esc(x)}</span>`).join(' ')}</div>` : ''}
     <div id="ixr" class="ixl"></div><div id="ixt" class="ixl">${n.t.map(t => nodo(t, 0)).join('')}</div>`;
+  // años de un tipo (Ángelus, Catequesis…): al pulsar un año, sus meses
+  M.querySelectorAll('.ixtipo').forEach((dt, ti) => {
+    const t = n.t[[...M.querySelectorAll('#ixt > *')].indexOf(dt)], panel = dt.querySelector('.ixmes');
+    dt.querySelectorAll('.ixy').forEach(b => b.onclick = () => {
+      const y = t[2][+b.dataset.i], on = b.classList.contains('on');
+      dt.querySelectorAll('.ixy').forEach(x => x.classList.remove('on'));
+      if(on){ panel.innerHTML = ''; return }
+      b.classList.add('on');
+      panel.innerHTML = `<div class="ixmh">${esc(t[1])} ${y[1]}<a href="${href(y[0])}">Abrir ›</a></div>` + (y[2].length ? `<div class="ixms">${y[2].map(m => { const c = lbCorto(m[1]); return `<a href="${href(m[0])}" title="${esc(m[1])}">${esc(c.t || m[1])}</a>` }).join('')}</div>` : '');
+    });
+  });
   const q = $('#ixq');
   if(q){
     const nrm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const ruta = e => { const r = []; for(let p = e.par; p; p = p.par) r.unshift(p.l); return r.join(' › ') };
     let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(() => {
       const v = nrm(q.value.trim()), r = $('#ixr'), t = $('#ixt');
       if(v.length < 2){ r.innerHTML = ''; t.style.display = ''; return }
-      const ws = v.split(/\s+/), res = n.F.filter(e => { const s = nrm(e.l + ' ' + (e.par ? e.par.l : '')); return ws.every(w => s.includes(w)) }).slice(0, 200);
+      const ws = v.split(/\s+/), res = n.F.filter(e => { const s = nrm(e.l + ' ' + ruta(e) + (e.nu ? ' ' + e.nu.filter(Boolean).map(x => x[0]).join(' ') : '')); return ws.every(w => s.includes(w)) }).slice(0, 200);
       t.style.display = 'none';
-      r.innerHTML = res.length ? res.map(e => `<a class="ixi" href="#/d/${doc}/${e.o}">${esc(e.l)}${e.par ? `<small>${esc(e.par.l)}</small>` : ''}</a>`).join('') : '<p class="mut">Nada en el índice. Prueba con 🔍 Buscar (busca en todo el texto).</p>';
+      r.innerHTML = res.length ? res.map(e => `<div class="ixi"><a href="${href(e.o)}">${esc(e.l)}${e.par ? `<small>${esc(ruta(e))}</small>` : ''}${pills(e.nu)}</a></div>`).join('') : '<p class="mut">Nada en el índice. Prueba con 🔍 Buscar (busca en todo el texto).</p>';
     }, 200) };
   }
 }

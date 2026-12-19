@@ -96,4 +96,12 @@ En la app (`js/libros.js` y `js/libros.css`):
 - barra inferior con **‹ anterior · ☰ índice · siguiente ›** según la sección en la que se está leyendo,
   y botón ☰ en la cabecera.
 
+Casos especiales:
+
+- libros con secciones «Tipo Año» (Papa Francisco, León XIV, Benedicto XVI): el índice se agrupa por tipo
+  (Ángelus, Catequesis, Discursos, Homilías…) con tarjetas; al abrir una salen los años y, al tocar un año, sus meses;
+- Catecismo: un único índice (partes, secciones, capítulos, artículos, párrafos y apartados) sacado del «Índice general»
+  del libro, con los números del Catecismo, del Compendio y de YouCat de cada parte (cada número enlaza a su texto);
+  Compendio, YouCat y los índices temáticos quedan como botones aparte.
+
 Para rehacer solo los índices: `python actualizador_agenda/agenda.py` (o `python actualizador_agenda/navlibros.py B16 Fco`).
