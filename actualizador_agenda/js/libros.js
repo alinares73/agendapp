@@ -72,7 +72,7 @@ async function lbDoc(doc, k){
       if(!lab) lab = a.textContent.trim();
       let cls = '', pre = '', post = '';
       if(dd === doc && o === 0){ lab = 'Inicio'; pre = '⌂ ' }
-      else if(dd === doc && o === sec) cls = ' cur';
+      else if(dd === doc && (o === sec || o === ultSec)) cls = ' cur';
       else if(dd === doc && aqui){
         const t = n.P.get(o);
         if(t && t.par === aqui.par && t.d === aqui.d){ if(o < sec) pre = '‹ '; else post = ' ›' }
@@ -80,12 +80,14 @@ async function lbDoc(doc, k){
       }
       items.push({h: a.getAttribute('href'), lab, cls, pre, post});
     }
+    if(items.filter(x => x.pre === '‹ ' || x.post).length > 2) items.forEach(x => { if(x.pre === '‹ ') x.pre = ''; x.post = '' });
     if(doc === 'CatenaAurea' && items.length === 1 && !items[0].cls && items[0].lab !== 'Inicio') items[0].pre = '‹ ';
     const dias = items.filter(x => lbCorto(x.lab).dia).length >= 3;
     const div = document.createElement('div'); div.className = 'lbbar';
     div.innerHTML = items.map(x => {
       const c = lbCorto(x.lab);
       if(dias && c.dia) return `<a class="lbc lbd${x.cls}" href="${x.h}" title="${esc(x.lab)}">${c.dia}</a>`;
+      if(x.lab.length === 1) return `<a class="lbc lbd${x.cls}" href="${x.h}">${esc(x.lab)}</a>`;
       return `<a class="lbc${x.cls}" href="${x.h}" title="${esc(x.lab)}">${esc(x.pre)}${esc(c.t || x.lab)}${esc(x.post)}</a>`;
     }).join('');
     p.textContent = ''; p.classList.add('lbp'); p.append(div); grupo.slice(1).forEach(q => q.classList.add('lbhid'));

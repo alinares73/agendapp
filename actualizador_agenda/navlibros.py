@@ -73,6 +73,21 @@ class Libro:
             return f'{ls[0]} – {ls[-1]}'
         return None
 
+    def alterno(self, t, prof=40):
+        """Rótulo por el contenido de la página: letra de un índice alfabético o primera entrada."""
+        j = bisect.bisect_left(self.O, t)
+        for k in range(j, min(j + prof, len(self.P))):
+            if not self.T[k] or self.is_imgbar(k) or self.head(k) or self.T[k].startswith('Índice general'): continue
+            ls = [l[3] for l in self.links(k) if l[3]]
+            if not self.is_nav(k) or not ls: return None
+            if len(ls) >= 2 and all(len(x) <= 4 for x in ls):
+                ini = {x[0].upper() for x in ls}
+                return ls[0][0].upper() if len(ini) == 1 and ls[0][0].isalpha() else None
+            if any(x.isdigit() for x in ls[:2]): return None
+            if len(ls) == 1 and len(ls[0]) <= 4: return ls[0][0].upper() if ls[0][0].isalpha() else None
+            return f'{ls[0]} – {ls[-1]}' if len(ls) >= 2 else ls[0]
+        return None
+
     def rotulo(self, t, prof=30):
         if t == 0: return 'Inicio'
         j = bisect.bisect_left(self.O, t); got = []; skipped = 0
@@ -240,6 +255,21 @@ def construir(d, doc, titulo='', maxnodos=4000, maxprof=4):
         if 'class="img"' in L.P[k][2]:
             for dd, o, img, t in L.links(k):
                 if img and dd == doc: rot(o, True, t)
+    # filas de botones en las que todos dicen lo mismo («YouCat, YouCat…»): rótulo por el contenido (A, B, C…)
+    k = 0
+    while k < len(L.P):
+        if not L.is_imgbar(k): k += 1; continue
+        b = k
+        while b < len(L.P) and L.is_imgbar(b): b += 1
+        os_ = [o for q in range(k, b) for dd, o, img, t in L.links(q) if dd == doc and img]
+        ls = [lab.get(o) for o in os_]
+        if len(set(os_)) >= 3 and len(set(ls)) * 3 <= len(set(os_)):
+            nuevos = {o: L.alterno(o) for o in set(os_)}
+            vals = [v for v in nuevos.values() if v]
+            if vals and len(set(vals)) >= 0.7 * len(nuevos):
+                for o, a in nuevos.items():
+                    if a: lab[o] = a
+        k = b
     # índice: recorrido en anchura desde el principio del libro siguiendo los menús de cada sección
     raiz = [0, 'Inicio', []]; visto = {0}; cola = [(raiz, None, 0, 0)]; n = 0
     while cola and n < maxnodos:
