@@ -77,3 +77,23 @@ Se suma algo si hay varias citas o claves del mismo pasaje.
 - Marcadores: en el libro, ☆ arriba a la derecha marca la oración que se está leyendo; la lista está al
   principio del libro, en Libros → «★ Marcadas» y en `#/obm`. Se guardan en el navegador (clave `obm`).
   Código: `js/marcadores.js` y `js/marcadores.css`.
+
+## Libros enlazados: índice, botones y flechas
+
+`navlibros.py` (lo llama `agenda.py`, y por tanto `generar.py`) recorre cada libro de `docs/` y escribe
+`docs/<LIBRO>/nav.json` con:
+
+- `l`: el nombre legible de cada destino de los enlaces que en el pdb original eran imágenes o iconos
+  (se sacan de los títulos de la página de destino);
+- `t`: el índice del libro (árbol de secciones), sacado de los menús y listas de enlaces de cada sección.
+
+En la app (`js/libros.js` y `js/libros.css`):
+
+- en «Libros», cada libro abre su **índice** (`#/ix/LIBRO`): secciones plegables, buscador en el índice,
+  «Seguir» (donde se dejó de leer), «Portada» y «Buscar» en el texto;
+- dentro del libro, las filas de iconos se convierten en **botones con nombre** (meses abreviados,
+  días de la semana como L M X J V S D, la sección actual resaltada, ‹ anterior y siguiente ›);
+- barra inferior con **‹ anterior · ☰ índice · siguiente ›** según la sección en la que se está leyendo,
+  y botón ☰ en la cabecera.
+
+Para rehacer solo los índices: `python actualizador_agenda/agenda.py` (o `python actualizador_agenda/navlibros.py B16 Fco`).

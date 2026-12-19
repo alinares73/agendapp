@@ -4,6 +4,7 @@ nombre, botones de la portada y pantalla de Consultas (con la API de Claude).
 generar.py lo llama al final; también se puede ejecutar solo:  python agenda.py   (parchea ../index.html, ../sw.js y el manifest)
 """
 import os, re, sys, json, hashlib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.normpath(os.path.join(AQUI, '..'))
@@ -29,8 +30,8 @@ def _rep1(src, old, new, done):
 
 def parchear_index(src, cqv=None):
     cqv = cqv or version_consultas()
-    js = MARCA + '\n' + open(os.path.join(AQUI, 'js', 'qrcode.min.js'), encoding='utf-8').read() + '\n' + open(os.path.join(AQUI, 'js', 'consultas.js'), encoding='utf-8').read().replace('__CQV__', cqv) + '\n' + open(os.path.join(AQUI, 'js', 'marcadores.js'), encoding='utf-8').read() + '\n' + FIN
-    css = CMARCA + open(os.path.join(AQUI, 'js', 'consultas.css'), encoding='utf-8').read() + open(os.path.join(AQUI, 'js', 'marcadores.css'), encoding='utf-8').read() + CFIN
+    js = MARCA + '\n' + open(os.path.join(AQUI, 'js', 'qrcode.min.js'), encoding='utf-8').read() + '\n' + open(os.path.join(AQUI, 'js', 'consultas.js'), encoding='utf-8').read().replace('__CQV__', cqv) + '\n' + open(os.path.join(AQUI, 'js', 'marcadores.js'), encoding='utf-8').read() + '\n' + open(os.path.join(AQUI, 'js', 'libros.js'), encoding='utf-8').read() + '\n' + FIN
+    css = CMARCA + open(os.path.join(AQUI, 'js', 'consultas.css'), encoding='utf-8').read() + open(os.path.join(AQUI, 'js', 'marcadores.css'), encoding='utf-8').read() + open(os.path.join(AQUI, 'js', 'libros.css'), encoding='utf-8').read() + CFIN
     # nombre
     src = re.sub(r'<title>[^<]*</title>', '<title>Agenda</title>', src, count=1)
     src = re.sub(r'<h1 id="ht">[^<]*</h1>', '<h1 id="ht">Agenda</h1>', src, count=1)
@@ -52,6 +53,12 @@ def parchear_index(src, cqv=None):
     src = _rep1(src, "$('#hstar').style.display=doc==='ElYo'?'':'none';", "$('#hstar').style.display=doc==='ElYo'?'':'none';mkDoc(doc,k);", 'mkDoc(doc,k);')
     src = _rep1(src, "$('#hstar').style.display='none';bar(null);", "$('#hstar').style.display='none';if($('#hobm'))$('#hobm').style.display='none';window.onscroll=null;bar(null);", "$('#hobm').style.display='none';window.onscroll=null;")
     src = _rep1(src, "  else if(k==='cq'){renderCQ()}", "  else if(k==='obm'){renderMK()}\n  else if(k==='cq'){renderCQ()}", "k==='obm'")
+    # libros enlazados: índice (#/ix/LIBRO), botones legibles y flechas (js/libros.js, docs/*/nav.json)
+    src = _rep1(src, '<button id="hobm" aria-label="Marcar esta oración" style="display:none">☆</button>',
+                '<button id="hobm" aria-label="Marcar esta oración" style="display:none">☆</button><button id="hix" aria-label="Índice del libro" title="Índice del libro" style="display:none">☰</button>', 'id="hix"')
+    src = _rep1(src, "mkDoc(doc,k);", "mkDoc(doc,k);lbDoc(doc,k);", 'lbDoc(doc,k);')
+    src = _rep1(src, "window.onscroll=null;bar(null);", "window.onscroll=null;if($('#hix'))$('#hix').style.display='none';bar(null);", "$('#hix').style.display='none'")
+    src = _rep1(src, "  else if(k==='obm'){renderMK()}", "  else if(k==='obm'){renderMK()}\n  else if(k==='ix'){await renderIX(h[1])}", "k==='ix'")
     # código y estilos de Consultas
     if MARCA in src:
         a, b = src.index(MARCA), src.index(FIN) + len(FIN); src = src[:a] + js + src[b:]
@@ -105,6 +112,10 @@ def catalogo(src):
     if m: C['docs']['Oraciones'] = m
     vp = arreglar_padres()
     if vp and 'Padres' in C['docs']: C['docs']['Padres']['v'] = vp
+    import navlibros
+    for doc, nv in navlibros.todos(APP, C['docs']).items():
+        C['docs'][doc]['nv'] = nv
+        if json.load(open(os.path.join(APP, 'docs', doc, 'nav.json'), encoding='utf-8'))['t']: C['docs'][doc]['ni'] = 1
     return src[:mm.start(1)] + json.dumps(C, ensure_ascii=False, separators=(',', ':')) + src[mm.end(1):]
 
 def libro_oraciones(src):
@@ -124,9 +135,21 @@ def sw_oraciones(txt):
     if vp and 'Padres' in v: v['Padres'] = vp
     return txt[:d.start(1)] + json.dumps(v, ensure_ascii=False) + txt[d.end(1):]
 
+def sw_nav(txt):
+    """Versiones de docs/*/nav.json en el service worker (para no borrarlos de la caché)."""
+    import navlibros
+    navv = "const NAVV=%s;" % json.dumps(navlibros.hashes(APP), ensure_ascii=False, sort_keys=True)
+    if 'const NAVV=' in txt: txt = re.sub(r"const NAVV=\{.*?\};", lambda m: navv, txt, count=1)
+    else: txt = re.sub(r"(const DOCV=\{.*?\};)", lambda m: m.group(1) + "\n" + navv, txt, count=1)
+    if 'NAVV[m[1]]' not in txt:
+        txt = txt.replace("if(m&&DOCV[m[1]]&&u.searchParams.get('v')===DOCV[m[1]])ok=true;",
+                          "if(m&&DOCV[m[1]]&&u.searchParams.get('v')===DOCV[m[1]])ok=true;\n    if(m&&/\\/nav\\.json$/.test(u.pathname)&&u.searchParams.get('v')===NAVV[m[1]])ok=true;")
+    return txt
+
 def parchear_sw(txt, cqv=None):
     cqv = cqv or version_consultas()
     txt = sw_oraciones(txt)
+    txt = sw_nav(txt)
     txt = re.sub(r"const CACHE='[^']*';", "const CACHE='agenda';\nconst CQV='%s';" % cqv, txt, count=1)
     txt = txt.replace("k.startsWith('diariomed')", "k.startsWith('agenda')")
     txt = txt.replace("const isData=u=>/\\/(data|docs)\\//.test(u.pathname);", "const isData=u=>/\\/(data|docs|consultas)\\//.test(u.pathname);")
@@ -146,7 +169,7 @@ if __name__ == '__main__':
     if o != s: open(p, 'w', encoding='utf-8', newline='').write(o)
     p = os.path.join(APP, 'sw.js'); s = open(p, encoding='utf-8').read()
     if "const CACHE='agenda'" in s:   # ya parcheado: nueva versión de los datos y del código
-        s = sw_oraciones(s)
+        s = sw_nav(sw_oraciones(s))
         s = re.sub(r"const CQV='[^']*';", "const CQV='%s';" % cqv, s)
         s = re.sub(r"const BUILD='[^']*';", "const BUILD='a%s';" % hashlib.md5(o.encode()).hexdigest()[:10], s)
         open(p, 'w', encoding='utf-8', newline='').write(s)

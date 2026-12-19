@@ -1,0 +1,27 @@
+/* libros enlazados: botones, índice y flechas */
+.doc p.lbp{margin:.9em 0;text-indent:0}.doc p.lbhid{display:none}
+.lbbar{display:flex;flex-wrap:wrap;gap:7px;justify-content:center}
+.doc .lbbar a.lbc{font:500 15px/1.25 var(--ui);padding:7px 12px;border:1px solid var(--bd);border-radius:18px;background:var(--card);color:var(--fg);text-decoration:none;max-width:16em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc .lbbar a.lbc.cur{background:var(--sel);border-color:var(--link);font-weight:700}
+.doc .lbbar a.lbd{width:38px;height:38px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:50%;font-weight:700}
+#bar .lbnv{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:6px;justify-content:flex-start;padding:4px 10px;text-align:left}
+#bar .lbnv.sig{flex-direction:row-reverse;text-align:right}
+#bar .lbnv small{font:500 13px/1.2 var(--ui);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:var(--fg)}
+#bar .lbnv .lbar{font-size:26px;line-height:1;color:var(--link)}
+#bar .lbnv[disabled]{opacity:0}
+#bar .lbix{flex:0 0 52px;font-size:22px}
+.ixt{margin-bottom:4px}.ixrow{flex-wrap:wrap}.ixrow .btn{font-size:16px;min-height:48px;flex-direction:column}.ixrow .btn small{font:400 12px var(--ui);color:var(--mut);max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ixq{margin:14px 0 6px}
+.ixl{margin-top:10px}
+.ixl .ixi{display:block;padding:11px 12px;border-bottom:1px solid var(--bd);color:var(--fg);text-decoration:none;font:17px/1.3 var(--ui)}
+.ixl .ixi small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+.ixl .ixi:active,.ixl summary:active{background:var(--sel)}
+.ixg{border-bottom:1px solid var(--bd)}
+.ixg>summary{display:flex;align-items:center;gap:8px;padding:12px;cursor:pointer;font:600 17px/1.3 var(--ui);list-style:none}
+.ixg>summary::-webkit-details-marker{display:none}
+.ixg>summary::before{content:'▸';color:var(--mut);transition:transform .15s;flex:0 0 auto}
+.ixg[open]>summary::before{transform:rotate(90deg)}
+.ixg>summary span{flex:1}
+.ixg .ixgo{flex:0 0 auto;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);border-radius:50%;color:var(--link);text-decoration:none;font-size:20px}
+.ixh{padding-left:16px;border-left:2px solid var(--bd);margin:0 0 8px 16px}
+.ixh .ixg>summary{font-weight:500}
