@@ -58,7 +58,8 @@ def parchear_index(src, cqv=None):
                 '<button id="hobm" aria-label="Marcar esta oración" style="display:none">☆</button><button id="hix" aria-label="Índice del libro" title="Índice del libro" style="display:none">☰</button>', 'id="hix"')
     src = _rep1(src, "mkDoc(doc,k);", "mkDoc(doc,k);lbDoc(doc,k);", 'lbDoc(doc,k);')
     src = _rep1(src, "window.onscroll=null;bar(null);", "window.onscroll=null;if($('#hix'))$('#hix').style.display='none';bar(null);", "$('#hix').style.display='none'")
-    src = _rep1(src, "  else if(k==='obm'){renderMK()}", "  else if(k==='obm'){renderMK()}\n  else if(k==='ix'){await renderIX(h[1])}", "k==='ix'")
+    src = _rep1(src, "  else if(k==='obm'){renderMK()}", "  else if(k==='obm'){renderMK()}\n  else if(k==='ix'){await renderIX(h[1],h[2])}", "k==='ix'")
+    src = src.replace("else if(k==='ix'){await renderIX(h[1])}", "else if(k==='ix'){await renderIX(h[1],h[2])}")
     # código y estilos de Consultas
     if MARCA in src:
         a, b = src.index(MARCA), src.index(FIN) + len(FIN); src = src[:a] + js + src[b:]

@@ -9,12 +9,12 @@ function lbNav(doc){
   if(!lbTiene(doc)) return Promise.resolve(null);
   if(!LBN.has(doc)) LBN.set(doc, fetch('docs/' + doc + '/nav.json?v=' + DOCS[doc].nv).then(r => r.ok ? r.json() : null).then(n => {
     if(!n) return null;
-    // lista plana (orden de lectura) con profundidad y padre
-    const F = [], P = new Map();
-    n.R = [];
-    (function rec(ts, d, par, sib){ ts.forEach((t, i) => { const e = {o: t[0], l: t[1], d, par, i, sib, k: [], nu: t[3]}; F.push(e); sib.push(e); if(!P.has(t[0]) || P.get(t[0]).d > d) P.set(t[0], e); rec(t[2], d + 1, e, e.k) }) })(n.t, 0, null, n.R);
-    F.sort((a, b) => a.o - b.o || a.d - b.d);
-    n.F = F; n.P = P; return n;
+    // cada índice (el del libro y los secundarios, p. ej. Compendio y YouCat): lista plana con profundidad y padre
+    const prep = A => { const F = [], P = new Map(); A.R = [];
+      (function rec(ts, d, par, sib){ ts.forEach((t, i) => { const e = {o: t[0], l: t[1], d, par, i, sib, k: [], nu: t[3]}; F.push(e); sib.push(e); if(!P.has(t[0]) || P.get(t[0]).d > d) P.set(t[0], e); rec(t[2], d + 1, e, e.k) }) })(A.t, 0, null, A.R);
+      F.sort((a, b) => a.o - b.o || a.d - b.d); A.F = F; A.P = P; return A };
+    prep(n); n.id = ''; (n.sub || []).forEach(prep);
+    return n;
   }).catch(() => { LBN.delete(doc); return null }));
   return LBN.get(doc);
 }
@@ -39,6 +39,9 @@ function lbSalta(e, dir){
   while(p.d < e.d && p.k.length) p = dir < 0 ? p.k[p.k.length - 1] : p.k[0];
   return p;
 }
+/* índice que corresponde a la posición o (el del libro, o el del Compendio, YouCat…) */
+function lbArbol(n, o){ return (n.sub || []).find(a => lbEnRango(a, o)) || (lbEnRango(n, o) ? n : null) }
+function lbIxH(doc, A){ return '#/ix/' + doc + (A && A.id ? '/' + A.id : '') }
 function lbVecinos(n, e){
   if(!e) return {sig: n.R[0]};
   return {ant: lbSalta(e, -1), sig: lbSalta(e, 1)};
@@ -48,6 +51,7 @@ async function lbDoc(doc, k){
   if(!lbTiene(doc)) return;
   const hs = location.hash, n = await lbNav(doc);
   if(!n || location.hash !== hs) return;
+  { const m = /^#\/d\/[^/]+\/(\d+)$/.exec(hs); if(m && n.ir && m[1] in n.ir){ location.replace('#/ix/' + doc + (n.ir[m[1]] ? '/' + n.ir[m[1]] : '')); return } }
   const dx = $('#dx'); if(!dx) return;
   if(n.t.length && hix){ hix.style.display = ''; hix.onclick = () => { location.hash = '#/ix/' + doc } }
   // 1) barras de botones-imagen → fila de botones con su nombre
@@ -61,7 +65,7 @@ async function lbDoc(doc, k){
     const grupo = [p]; let j = i + 1;
     while(j < ps.length && esImg(ps[j]) && !(ps[j].id && /^o\d+$/.test(ps[j].id))) grupo.push(ps[j++]);
     const pos = +p.dataset.o || ultSec || 0;
-    const aqui = lbEn(n, pos), sec = aqui ? aqui.o : -1;
+    const A0 = lbArbol(n, pos) || n, aqui = lbEn(A0, pos), sec = aqui ? aqui.o : -1;
     const vis = new Set(); const items = [];
     for(const q of grupo) for(const a of q.querySelectorAll('a.img')){
       const m = /#\/d\/([^/]+)\/(\d+)/.exec(a.getAttribute('href') || ''); if(!m) continue;
@@ -74,7 +78,7 @@ async function lbDoc(doc, k){
       if(dd === doc && o === 0){ lab = 'Inicio'; pre = '⌂ ' }
       else if(dd === doc && (o === sec || o === ultSec)) cls = ' cur';
       else if(dd === doc && aqui){
-        const t = n.P.get(o);
+        const t = A0.P.get(o);
         if(t && t.par === aqui.par && t.d === aqui.d){ if(o < sec) pre = '‹ '; else post = ' ›' }
         else if(!t && o < sec) pre = '‹ ';
       }
@@ -105,11 +109,13 @@ async function lbDoc(doc, k){
   let last = null;
   const pinta = () => {
     if(location.hash !== hs && !location.hash.startsWith('#/dp/' + doc + '/')) return;
-    const pos = top(); if(!lbEnRango(n, pos)){ if(last !== 'fuera'){ last = 'fuera'; bar(`<span class="btn lbnv ant" disabled></span><a class="btn lbix" href="#/ix/${doc}" title="Índice">☰</a><span class="btn lbnv sig" disabled></span>`) } return }
-    const e = lbEn(n, pos); if(e === last && $('#bar').innerHTML) return; last = e;
-    if(e){ const u = LS.get('lbu', {}); u[doc] = {o: e.o, l: lbNom(e)}; LS.set('lbu', u) }
-    const v = lbVecinos(n, e), btn = (x, flecha, cls) => x ? `<a class="btn lbnv ${cls}" href="#/d/${doc}/${x.o}" title="${esc(lbNom(x))}"><span class="lbar">${flecha}</span><small>${esc(lbNom(x))}</small></a>` : `<span class="btn lbnv ${cls}" disabled></span>`;
-    bar(btn(v.ant, '‹', 'ant') + `<a class="btn lbix" href="#/ix/${doc}" title="Índice">☰</a>` + btn(v.sig, '›', 'sig'));
+    const pos = top(), A = lbArbol(n, pos);
+    if(!A){ if(last !== 'fuera'){ last = 'fuera'; bar(`<span class="btn lbnv ant" disabled></span><a class="btn lbix" href="#/ix/${doc}" title="Índice">☰</a><span class="btn lbnv sig" disabled></span>`); hix.onclick = () => { location.hash = '#/ix/' + doc } } return }
+    const e = lbEn(A, pos); if(e === last && $('#bar').innerHTML) return; last = e;
+    if(hix) hix.onclick = () => { location.hash = lbIxH(doc, A) };
+    if(e){ const u = LS.get('lbu', {}); u[doc + (A.id ? ':' + A.id : '')] = {o: e.o, l: lbNom(e)}; LS.set('lbu', u) }
+    const v = lbVecinos(A, e), btn = (x, flecha, cls) => x ? `<a class="btn lbnv ${cls}" href="#/d/${doc}/${x.o}" title="${esc(lbNom(x))}"><span class="lbar">${flecha}</span><small>${esc(lbNom(x))}</small></a>` : `<span class="btn lbnv ${cls}" disabled></span>`;
+    bar(btn(v.ant, '‹', 'ant') + `<a class="btn lbix" href="${lbIxH(doc, A)}" title="Índice">☰</a>` + btn(v.sig, '›', 'sig'));
   };
   pinta();
   let tm = 0; window.onscroll = () => { if(!tm) tm = setTimeout(() => { tm = 0; pinta() }, 150) };
@@ -117,32 +123,35 @@ async function lbDoc(doc, k){
 /* pantalla de índice de un libro: #/ix/LIBRO */
 const LB_IC = [['angelus','🔔'],['regina','🔔'],['catequesis','📖'],['discurso','🎤'],['homilia','⛪'],['mensaje','✉️'],['carta','✉️'],['enciclica','📜'],['escrito','📜'],['tema','🏷️'],['ultimo','🆕'],['joven','🙋'],['sacerdote','✝️'],['liturgia','🕯️'],['oracion','🙏'],['santa marta','🏠'],['varios','🗂️']];
 function lbIcono(l){ const x = l.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); const m = LB_IC.find(([k]) => x.includes(k)); return m ? m[1] : '📁' }
-async function renderIX(doc){
+async function renderIX(doc, sid){
   const M = $('#main'); if(!DOCS[doc]) return notFound();
   setHead(dTitle(doc), '#/docs', 'doc');
   M.innerHTML = '<p class="mut" style="text-align:center">Cargando…</p>';
   const hs = location.hash, n = await lbNav(doc); if(location.hash !== hs) return;
   if(!n || !n.t.length){ location.replace('#/dp/' + doc + '/0'); return }
-  const ul = LS.get('lbu', {})[doc];
+  const A = sid && (n.sub || []).find(a => a.id === sid) || n;
+  if(A !== n) setHead(A.title, '#/ix/' + doc, 'doc');
+  const ul = LS.get('lbu', {})[doc + (A.id ? ':' + A.id : '')];
   const href = o => `#/d/${doc}/${o}`;
   const pills = nu => nu && nu.some(Boolean) ? `<span class="ixn">${nu.map((x, i) => x ? `<a class="ixp c${i}" href="${href(x[1])}" title="${esc((n.n || [])[i] || '')} ${x[0]}">${x[0]}</a>` : `<span class="ixp c${i} vac"></span>`).join('')}</span>` : '';
   const esAnios = h => h.length >= 2 && h.every(x => /^\d{4}$/.test(x[1]));
   const nodo = (t, d) => {
     const [o, l, h, nu] = t;
     if(d === 0 && esAnios(h)) return `<details class="ixtipo"><summary><span class="ixic">${lbIcono(l)}</span><span class="ixtl">${esc(l)}<small>${h[0][1]}–${h[h.length - 1][1]}</small></span></summary><div class="ixyrs">${h.map((y, i) => `<button class="ixy" data-i="${i}">${y[1]}</button>`).join('')}</div><div class="ixmes"></div></details>`;
-    if(!h.length) return `<div class="ixi"><a href="${href(o)}">${esc(l)}${pills(nu)}</a></div>`;
-    return `<details class="ixg"${d === 0 && n.t.length <= 3 ? ' open' : ''}><summary><span>${esc(l)}${pills(nu)}</span><a class="ixgo" href="${href(o)}" title="Abrir">›</a></summary><div class="ixh">${h.map(x => nodo(x, d + 1)).join('')}</div></details>`;
+    if(!h.length) return `<div class="ixi"><a href="${href(o)}">${esc(l)}</a>${pills(nu)}</div>`;
+    return `<details class="ixg"${d === 0 && A.t.length <= 3 ? ' open' : ''}><summary><span>${esc(l)}${pills(nu)}</span><a class="ixgo" href="${href(o)}" title="Abrir">›</a></summary><div class="ixh">${h.map(x => nodo(x, d + 1)).join('')}</div></details>`;
   };
-  const total = n.F.length;
-  M.innerHTML = `<h2 class="t ixt">${esc(dTitle(doc))}</h2>
-    <div class="row ixrow"><a class="btn" href="#/dp/${doc}/0">📖 Portada</a>${ul ? `<a class="btn" href="${href(ul.o)}">↻ Seguir: <small>${esc(ul.l)}</small></a>` : ''}<a class="btn" href="#/dsearch/${doc}">🔍 Buscar</a></div>
-    ${n.x && n.x.length ? `<div class="ixx">${n.x.map(([o, l]) => `<a href="${href(o)}">${esc(l)}</a>`).join('')}</div>` : ''}
+  const total = A.F.length;
+  const otros = (A === n ? [] : [[0, dTitle(doc).replace(/ de la Iglesia Católica$/, ''), '']]).concat((n.x || []).filter(x => x[2] !== A.id || A === n && false));
+  M.innerHTML = `<h2 class="t ixt">${esc(A === n ? dTitle(doc) : A.title)}</h2>
+    <div class="row ixrow">${A === n ? `<a class="btn" href="#/dp/${doc}/0">📖 Portada</a>` : ''}${ul ? `<a class="btn" href="${href(ul.o)}">↻ Seguir: <small>${esc(ul.l)}</small></a>` : ''}<a class="btn" href="#/dsearch/${doc}">🔍 Buscar</a></div>
+    ${otros.length ? `<div class="ixx">${otros.map(([o, l, id]) => `<a href="${id !== undefined ? lbIxH(doc, {id}) : href(o)}">${esc(l)}</a>`).join('')}</div>` : ''}
     ${total > 12 ? '<input id="ixq" class="si" type="search" placeholder="Buscar en el índice" autocomplete="off">' : ''}
     ${n.n ? `<div class="ixleg">Números: ${n.n.map((x, i) => `<span class="ixp c${i}">${esc(x)}</span>`).join(' ')}</div>` : ''}
-    <div id="ixr" class="ixl"></div><div id="ixt" class="ixl">${n.t.map(t => nodo(t, 0)).join('')}</div>`;
+    <div id="ixr" class="ixl"></div><div id="ixt" class="ixl">${A.t.map(t => nodo(t, 0)).join('')}</div>`;
   // años de un tipo (Ángelus, Catequesis…): al pulsar un año, sus meses
   M.querySelectorAll('.ixtipo').forEach((dt, ti) => {
-    const t = n.t[[...M.querySelectorAll('#ixt > *')].indexOf(dt)], panel = dt.querySelector('.ixmes');
+    const t = A.t[[...M.querySelectorAll('#ixt > *')].indexOf(dt)], panel = dt.querySelector('.ixmes');
     dt.querySelectorAll('.ixy').forEach(b => b.onclick = () => {
       const y = t[2][+b.dataset.i], on = b.classList.contains('on');
       dt.querySelectorAll('.ixy').forEach(x => x.classList.remove('on'));
@@ -158,16 +167,16 @@ async function renderIX(doc){
     let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(() => {
       const v = nrm(q.value.trim()), r = $('#ixr'), t = $('#ixt');
       if(v.length < 2){ r.innerHTML = ''; t.style.display = ''; return }
-      const ws = v.split(/\s+/), res = n.F.filter(e => { const s = nrm(e.l + ' ' + ruta(e) + (e.nu ? ' ' + e.nu.filter(Boolean).map(x => x[0]).join(' ') : '')); return ws.every(w => s.includes(w)) }).slice(0, 200);
+      const ws = v.split(/\s+/), res = A.F.filter(e => { const s = nrm(e.l + ' ' + ruta(e) + (e.nu ? ' ' + e.nu.filter(Boolean).map(x => x[0]).join(' ') : '')); return ws.every(w => s.includes(w)) }).slice(0, 200);
       t.style.display = 'none';
-      r.innerHTML = res.length ? res.map(e => `<div class="ixi"><a href="${href(e.o)}">${esc(e.l)}${e.par ? `<small>${esc(ruta(e))}</small>` : ''}${pills(e.nu)}</a></div>`).join('') : '<p class="mut">Nada en el índice. Prueba con 🔍 Buscar (busca en todo el texto).</p>';
+      r.innerHTML = res.length ? res.map(e => `<div class="ixi"><a href="${href(e.o)}">${esc(e.l)}${e.par ? `<small>${esc(ruta(e))}</small>` : ''}</a>${pills(e.nu)}</div>`).join('') : '<p class="mut">Nada en el índice. Prueba con 🔍 Buscar (busca en todo el texto).</p>';
     }, 200) };
   }
 }
 /* recordar por dónde va el lector en cada libro (para «Seguir») */
 window.addEventListener('hashchange', () => {
   const m = /^#\/d\/([^/]+)\/(\d+)/.exec(location.hash); if(!m || !lbTiene(m[1])) return;
-  lbNav(m[1]).then(n => { if(!n) return; const e = lbEn(n, +m[2]); if(!e) return; const u = LS.get('lbu', {}); u[m[1]] = {o: e.o, l: e.l}; LS.set('lbu', u) });
+  lbNav(m[1]).then(n => { if(!n) return; const A = lbArbol(n, +m[2]); if(!A) return; const e = lbEn(A, +m[2]); if(!e) return; const u = LS.get('lbu', {}); u[m[1] + (A.id ? ':' + A.id : '')] = {o: e.o, l: lbNom(e)}; LS.set('lbu', u) });
 });
 /* en la pantalla de Libros, cada libro abre su índice */
 const _lbRenderDocs = renderDocs;

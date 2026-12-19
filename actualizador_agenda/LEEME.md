@@ -102,6 +102,7 @@ Casos especiales:
   (Ángelus, Catequesis, Discursos, Homilías…) con tarjetas; al abrir una salen los años y, al tocar un año, sus meses;
 - Catecismo: un único índice (partes, secciones, capítulos, artículos, párrafos y apartados) sacado del «Índice general»
   del libro, con los números del Catecismo, del Compendio y de YouCat de cada parte (cada número enlaza a su texto);
-  Compendio, YouCat y los índices temáticos quedan como botones aparte.
+  el Compendio y YouCat tienen su propio índice con el mismo diseño (`#/ix/Catecismo/comp` y `#/ix/Catecismo/yc`),
+  sacado de sus índices del libro; los enlaces a las páginas de índice originales llevan a estos índices.
 
 Para rehacer solo los índices: `python actualizador_agenda/agenda.py` (o `python actualizador_agenda/navlibros.py B16 Fco`).

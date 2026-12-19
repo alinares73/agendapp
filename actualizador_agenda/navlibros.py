@@ -236,8 +236,72 @@ def indice_catecismo(L):
             ls = L.links(k)
             if len(ls) == 1 and not ls[0][2] and ls[0][1] > ap and ls[0][3] not in [h[1] for h in hs]: hs.append([ls[0][1], ls[0][3], [], [None, None, None]])
         arbol.append([ap, 'Apéndice', hs, [None, None, None]])
-    return {'t': arbol, 'x': [x for x in otros if 'ndice general' not in x[1]], 'r': [[min(x[0] for x in pre) if pre else 0, limC]],
-            'n': ['Catecismo', 'Compendio', 'YouCat']}
+    # índices del Compendio y de YouCat (sacados de sus índices del libro), con los mismos números
+    finY = min(pags)                                   # tras YouCat empiezan las páginas del índice detallado
+    finY = next((p for p in sorted(pags) if p > limY), finY)
+    def todos(t):
+        for x in t: yield x; yield from todos(x[2])
+    cec = list(todos(arbol))
+    porC = {x[3][1][0]: x[3] for x in cec if len(x) > 3 and x[3][1]}
+    porY = {x[3][2][0]: x[3] for x in cec if len(x) > 3 and x[3][2]}
+    def pregunta(t, cual):
+        # primera pregunta del Compendio («2. ¿…?» con sus números del Catecismo) o de YouCat («3 ¿…?» y [27-30])
+        j = bisect.bisect_left(L.O, t)
+        for k in range(j, min(j + 40, len(L.P))):
+            m = re.match(r'^(\d+)\s*(\.)?\s*¿', L.T[k])
+            if not m: continue
+            n = int(m.group(1)); c = None
+            for q in range(k, min(k + 3, len(L.P))):
+                ls = [l for l in L.links(q) if l[1] < limC and re.match(r'\d', l[3])]
+                if ls: c = [int(re.match(r'\d+', ls[0][3]).group(0)), ls[0][1]]; break
+            return [n, L.P[k][0]], c
+        return None, None
+    TOP = re.compile(r'^(Prólogo|Definiciones|Citas|Índice temático|Abreviaturas|Siglas|Apéndice|Oraciones comunes|Fórmulas)', re.I)
+    def nivel(t):
+        tl = t.lower().lstrip('• ')
+        if TOP.match(tl): return 0
+        if re.match(r'^(parte \d|primera parte|segunda parte|tercera parte|cuarta parte)', tl): return 0
+        if 'sección' in tl[:20]: return 1
+        if tl.startswith('capítulo'): return 2
+        return 3
+    def sub(a, b, cual, extra=()):
+        raiz = [None, '', []]; pila = [(-1, raiz)]
+        lineas = [k for k in range(bisect.bisect_left(L.O, a), bisect.bisect_left(L.O, b))] + list(extra)
+        for k in lineas:
+            ls = L.links(k)
+            if len(ls) != 1 or ls[0][2] or not L.T[k] or L.T[k].startswith('Índice general'): continue
+            o = ls[0][1]; tit = frase(L.T[k].lstrip('• ').strip())
+            tit = re.sub(r'^(PRIMERA|SEGUNDA|TERCERA|CUARTA) SECCIÓN\.', lambda m: m.group(1).capitalize() + ' sección:', tit)
+            tit = re.sub(r'^CAPÍTULO (\w+)\.', lambda m: 'Capítulo ' + m.group(1).lower() + ':', tit)
+            tit = re.sub(r'^EL (\w+) MANDAMIENTO:', lambda m: 'El ' + m.group(1).lower() + ' mandamiento:', tit)
+            nv = nivel(tit)
+            num = [None, None, None]
+            if not TOP.match(tit):
+                q, c = pregunta(o, cual)
+                if q:
+                    if cual == 1: num = [c, q, None]; x = porC.get(q[0]); num[2] = x[2] if x else None
+                    else: num = [c, None, q]; x = porY.get(q[0]); num[1] = x[1] if x else None
+                    if x and x[0]: num[0] = x[0]
+            while pila[-1][0] >= nv: pila.pop()
+            n = [o, tit, [], num]; pila[-1][1][2].append(n); pila.append((nv, n))
+        lo, hi = (limC, limY) if cual == 1 else (limY, finY)
+        def arregla(ns):
+            for n in ns:
+                arregla(n[2])
+                if n[2] and (not lo <= n[0] < hi or not TOP.match(n[1]) and nivel(n[1]) == 0):
+                    if not lo <= n[0] < hi: n[0] = n[2][0][0]
+                    n[3] = n[2][0][3]
+        arregla(raiz[2])
+        return raiz[2]
+    ap = [k for k in range(bisect.bisect_left(L.O, 1539), bisect.bisect_left(L.O, 1597))]
+    subs = [{'id': 'comp', 'title': 'Compendio', 't': sub(1597, 6082, 1, ap), 'r': [[limC, limY]]},
+            {'id': 'yc', 'title': 'YouCat', 't': sub(6094, 9280, 2), 'r': [[limY, finY]]}]
+    x = [x for x in otros if 'ndice general' not in x[1]]
+    for e in x:
+        for sb in subs:
+            if e[1] == sb['title']: e.append(sb['id'])
+    return {'t': arbol, 'x': x, 'r': [[min(x[0] for x in pre) if pre else 0, limC]], 'n': ['Catecismo', 'Compendio', 'YouCat'],
+            'sub': subs, 'ir': {'0': '', str(comp): 'comp', str(yc): 'yc'}}
 
 def construir(d, doc, titulo='', maxnodos=4000, maxprof=4):
     L = Libro(d, doc, titulo)
