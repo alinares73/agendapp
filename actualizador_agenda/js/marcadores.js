@@ -21,5 +21,8 @@ function renderMK(){setHead('Mis oraciones marcadas','#/docs','doc');const M=$('
   M.innerHTML='<h2 class="t">★ Mis oraciones marcadas</h2>'+(L.length?'<div class="mkl">'+L.map((x,i)=>`<div class="mki"><a href="#/d/${x.d}/${x.o}">${esc(x.t)}<small>${esc(dTitle(x.d))}</small></a><span><button class="btn" data-u="${i}" aria-label="Subir">↑</button><button class="btn" data-x="${i}" aria-label="Quitar">✕</button></span></div>`).join('')+'</div>':'<p class="mut">Aún no has marcado ninguna oración. Abre el libro Oraciones y, mientras lees una, pulsa ☆ arriba a la derecha.</p>')+'<div class="row"><a class="btn" href="#/dp/Oraciones/0">🙏 Abrir Oraciones</a></div>';
   M.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const L=mkList();L.splice(+b.dataset.x,1);LS.set('obm',L);renderMK()});
   M.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const i=+b.dataset.u;if(!i)return;const L=mkList();[L[i-1],L[i]]=[L[i],L[i-1]];LS.set('obm',L);renderMK()})}
-{const _rd=renderDocs;renderDocs=function(){_rd();if(!DOCS.Oraciones)return;const n=mkList().length;
+{const _rd=renderDocs;renderDocs=function(){_rd();
+  // los Padres con libro propio (Agustín, Cirilo, Crisóstomo, Orígenes, Andrés de Creta) se abren desde «Padres de la Iglesia»
+  if(DOCS.Padres)['PAgustin','PCirilo','PCrisostomo','POrigenes','PCreta'].forEach(d=>{const a=$('#main').querySelector('.grid a[href="#/dp/'+d+'/0"]');if(a)a.remove()});
+  if(!DOCS.Oraciones)return;const n=mkList().length;
   $('#main').querySelector('h2.t').insertAdjacentHTML('afterend',`<div class="row mkrow"><a class="btn" href="#/dp/Oraciones/0">🙏 Oraciones</a><a class="btn" href="#/obm">★ Marcadas${n?' ('+n+')':''}</a></div>`)}}

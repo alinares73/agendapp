@@ -46,7 +46,7 @@ def parchear_index(src, cqv=None):
     src = _rep1(src, "if(useNav&&NAV.length>1&&/^(#\\/d|#\\/$)/.test(NAV[NAV.length-2]||''))goBack(backHash);",
                "if(useNav&&NAV.length>1&&/^(#\\/d|#\\/$|#\\/cq)/.test(NAV[NAV.length-2]||''))goBack(backHash);", "|#\\/cq)/.test(NAV")
     # libro Oraciones (docs/Oraciones, generado con oraciones.py) y sus marcadores
-    src = libro_oraciones(src)
+    src = catalogo(src)
     src = _rep1(src, '<button id="hstar" aria-label="Puntos marcados" style="display:none">★</button>',
                 '<button id="hstar" aria-label="Puntos marcados" style="display:none">★</button><button id="hobm" aria-label="Marcar esta oración" style="display:none">☆</button>', 'id="hobm"')
     src = _rep1(src, "$('#hstar').style.display=doc==='ElYo'?'':'none';", "$('#hstar').style.display=doc==='ElYo'?'':'none';mkDoc(doc,k);", 'mkDoc(doc,k);')
@@ -69,6 +69,44 @@ def meta_oraciones():
     p = os.path.join(AQUI, 'oraciones', 'meta.json')
     return json.load(open(p, encoding='utf-8')) if os.path.exists(p) and os.path.isdir(os.path.join(APP, 'docs', 'Oraciones')) else None
 
+# Padres de la Iglesia: el índice enlaza a los libros aparte de Agustín, Cirilo, Crisóstomo, Orígenes y
+# Andrés de Creta, pero el actualizador del Diario resuelve esos enlaces a «JP2/0» (Juan Pablo II).
+PADRES_LIBROS = {'agustin': 'PAgustin', 'cirilo de jerusalen': 'PCirilo', 'juan crisostomo': 'PCrisostomo',
+                 'origenes': 'POrigenes', 'homilias marianas': 'PCreta', 'andres de creta': 'PCreta'}
+PADRES_APARTE = sorted(set(PADRES_LIBROS.values()))
+
+def _sin_tildes(t):
+    import unicodedata
+    return ''.join(c for c in unicodedata.normalize('NFD', t.lower()) if unicodedata.category(c) != 'Mn')
+
+def arreglar_padres(app=APP):
+    """Corrige en docs/Padres los enlaces a los libros aparte. Devuelve la versión (huella) de docs/Padres."""
+    d = os.path.join(app, 'docs', 'Padres')
+    if not os.path.isdir(d): return None
+    h = hashlib.md5(); n = 0
+    fs = sorted((f for f in os.listdir(d) if f.endswith('.html')), key=lambda f: int(f.split('.')[0]))
+    for f in fs:
+        p = os.path.join(d, f); s = open(p, encoding='utf-8').read()
+        def rep(m):
+            nonlocal n
+            dest = PADRES_LIBROS.get(_sin_tildes(re.sub(r'<[^>]+>', '', m.group(2))).strip())
+            if not dest: return m.group(0)
+            n += 1; return '<a href="#/d/%s/0">%s</a>' % (dest, m.group(2))
+        o = re.sub(r'<a href="#/d/JP2/0">()(.*?)</a>', rep, s)
+        if o != s: open(p, 'w', encoding='utf-8', newline='').write(o)
+        h.update(o.encode('utf-8'))
+    return h.hexdigest()[:8]
+
+def catalogo(src):
+    """Ajustes al catálogo de libros (CAT.docs): Oraciones y versión de Padres."""
+    mm = re.search(r'const CAT=(\{.*?\});\n', src, re.S)
+    C = json.loads(mm.group(1))
+    m = meta_oraciones()
+    if m: C['docs']['Oraciones'] = m
+    vp = arreglar_padres()
+    if vp and 'Padres' in C['docs']: C['docs']['Padres']['v'] = vp
+    return src[:mm.start(1)] + json.dumps(C, ensure_ascii=False, separators=(',', ':')) + src[mm.end(1):]
+
 def libro_oraciones(src):
     """Añade el libro Oraciones al catálogo de libros (CAT.docs) del index.html."""
     m = meta_oraciones()
@@ -79,8 +117,11 @@ def libro_oraciones(src):
 
 def sw_oraciones(txt):
     m = meta_oraciones(); d = re.search(r"const DOCV=(\{.*?\});", txt)
-    if not m or not d: return txt
-    v = json.loads(d.group(1)); v['Oraciones'] = m['v']
+    if not d: return txt
+    v = json.loads(d.group(1))
+    if m: v['Oraciones'] = m['v']
+    vp = arreglar_padres()
+    if vp and 'Padres' in v: v['Padres'] = vp
     return txt[:d.start(1)] + json.dumps(v, ensure_ascii=False) + txt[d.end(1):]
 
 def parchear_sw(txt, cqv=None):
