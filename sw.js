@@ -1,5 +1,5 @@
 /* Generado por actualizador_meditacion/generar.py + actualizador_agenda/agenda.py - no editar a mano */
-const BUILD='a618d08ee32';
+const BUILD='a3572432640';
 const CACHE='agenda';
 const CQV='972020f1e9';
 const SHELL=["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-192.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon-48.png"];

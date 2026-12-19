@@ -1245,7 +1245,9 @@ function renderMK(){setHead('Mis oraciones marcadas','#/docs','doc');const M=$('
   M.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const i=+b.dataset.u;if(!i)return;const L=mkList();[L[i-1],L[i]]=[L[i],L[i-1]];LS.set('obm',L);renderMK()})}
 {const _rd=renderDocs;renderDocs=function(){_rd();
   // los Padres con libro propio (Agustín, Cirilo, Crisóstomo, Orígenes, Andrés de Creta) se abren desde «Padres de la Iglesia»
-  if(DOCS.Padres)['PAgustin','PCirilo','PCrisostomo','POrigenes','PCreta'].forEach(d=>{const a=$('#main').querySelector('.grid a[href="#/dp/'+d+'/0"]');if(a)a.remove()});
+  // libros sin botón propio (siguen abriéndose desde sus enlaces): los Padres con libro aparte (desde «Padres de la Iglesia»),
+  // el Misal 2026, las Notas de la Sagrada Escritura y los Comentarios (desde la Biblia y la portada)
+  ['PAgustin','PCirilo','PCrisostomo','POrigenes','PCreta','Misal2026','NotasSE','NotasSEbac','Comentarios'].forEach(d=>{const a=$('#main').querySelector('.grid a[href="#/dp/'+d+'/0"]');if(a)a.remove()});
   if(!DOCS.Oraciones)return;const n=mkList().length;
   $('#main').querySelector('h2.t').insertAdjacentHTML('afterend',`<div class="row mkrow"><a class="btn" href="#/dp/Oraciones/0">🙏 Oraciones</a><a class="btn" href="#/obm">★ Marcadas${n?' ('+n+')':''}</a></div>`)}}
 
