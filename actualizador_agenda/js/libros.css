@@ -45,3 +45,18 @@
 .ixmes:empty{display:none}.ixmes{padding:0 14px 14px}
 .ixmh{display:flex;justify-content:space-between;align-items:center;font:600 16px var(--ui);margin:2px 0 10px}.ixmh a{color:var(--link);text-decoration:none;font-weight:500}
 .ixms{display:flex;flex-wrap:wrap;gap:7px}.ixms a{padding:7px 12px;border:1px solid var(--bd);border-radius:16px;color:var(--fg);text-decoration:none;font:500 14px var(--ui);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Misal */
+.lbfecha{margin:18px 0 4px;padding:8px 12px;border-radius:12px;background:var(--card);border:1px solid var(--bd);font:15px/1.3 var(--ui);text-align:center;color:var(--mut)}
+.lbfecha b{color:var(--fg);text-transform:capitalize}.lbfecha.sol{border-color:var(--link)}
+.mshoy{margin-top:8px}
+.msnav{display:flex;align-items:center;gap:10px;margin:14px 0 8px}.msnav b{flex:1;text-align:center;font:600 20px var(--ui)}.msnav .btn{min-height:44px;width:56px;font-size:24px;flex:0 0 auto}.msnav .btn[disabled]{opacity:.3}
+.msgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.msh{text-align:center;font:600 13px var(--ui);color:var(--mut);padding:2px 0}
+.msd{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;border-radius:10px;background:var(--card);border:1px solid var(--bd);color:var(--fg);text-decoration:none;font:500 16px var(--ui);border-bottom-width:4px}
+.msd.sol{font-weight:800}.msd.hoy{outline:2px solid var(--link);outline-offset:1px}
+.t-mor{--tc:#8e44ad}.t-bla{--tc:#d4ac0d}.t-roj{--tc:#c0392b}.t-ver{--tc:#27ae60}
+.msd{border-bottom-color:var(--tc)}
+.msley{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 2px 4px;font:12px var(--ui);color:var(--mut)}.msley span::before{content:'';display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--tc);margin-right:5px;vertical-align:-1px}
+.msl .msi{display:flex;gap:12px;align-items:center;padding:9px 6px;border-bottom:1px solid var(--bd);color:var(--fg);text-decoration:none;font:15px/1.3 var(--ui);border-left:4px solid var(--tc)}
+.msl .msi.sol{font-weight:700}.msl .msi.hoy{background:var(--sel)}
+.msn{flex:0 0 38px;text-align:center;line-height:1.1}.msn b{display:block;font-size:19px}.msn small{color:var(--mut);font-size:12px}

@@ -105,4 +105,9 @@ Casos especiales:
   el Compendio y YouCat tienen su propio índice con el mismo diseño (`#/ix/Catecismo/comp` y `#/ix/Catecismo/yc`),
   sacado de sus índices del libro; los enlaces a las páginas de índice originales llevan a estos índices.
 
+- Misal diario: el índice es un calendario (`#/ix/Misal/AAAA-MM`): «Hoy», cuadrícula del mes con el color del tiempo
+  litúrgico (domingos y solemnidades en negrita), lista de los días con su título, tiempos, santos y oraciones.
+  La fecha de cada día sale de su posición en el calendario de la portada del Misal (se comprueba con el día de la
+  semana del título). En cada día se muestra la fecha encima del título y los botones dicen «‹ sáb 27 mar», «lun 29 mar ›».
+
 Para rehacer solo los índices: `python actualizador_agenda/agenda.py` (o `python actualizador_agenda/navlibros.py B16 Fco`).

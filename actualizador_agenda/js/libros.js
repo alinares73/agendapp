@@ -3,7 +3,7 @@
      l: {destino: rótulo}  rótulos legibles para los enlaces que en el original eran imágenes
      t: [[destino, rótulo, [hijos…]], …]  índice del libro */
 const LBN = new Map();
-const LB_SIN = ['Comentarios', 'NotasSE', 'NotasSEbac', 'ElYo', 'Misal', 'Misal2026', 'MedOD', 'MAL', 'SCE', 'Valtorta', 'B16M'];
+const LB_SIN = ['Comentarios', 'NotasSE', 'NotasSEbac', 'ElYo', 'Misal2026', 'MedOD', 'MAL', 'SCE', 'Valtorta', 'B16M'];
 function lbTiene(doc){ return DOCS[doc] && DOCS[doc].nv && !LB_SIN.includes(doc) }
 function lbNav(doc){
   if(!lbTiene(doc)) return Promise.resolve(null);
@@ -53,6 +53,13 @@ async function lbDoc(doc, k){
   if(!n || location.hash !== hs) return;
   { const m = /^#\/d\/[^/]+\/(\d+)$/.exec(hs); if(m && n.ir && m[1] in n.ir){ location.replace('#/ix/' + doc + (n.ir[m[1]] ? '/' + n.ir[m[1]] : '')); return } }
   const dx = $('#dx'); if(!dx) return;
+  // Misal: la fecha de cada día, encima de su título
+  if(n.f) for(const q of dx.querySelectorAll('p[id^="o"]')){
+    const d = n.f[q.id.slice(1)]; if(!d) continue;
+    const f = new Date(d[0] + 'T12:00:00'), div = document.createElement('div'); div.className = 'lbfecha' + (d[2] ? ' sol' : '');
+    div.innerHTML = `<b>${f.toLocaleDateString('es-ES', {weekday: 'long'})}</b> ${f.toLocaleDateString('es-ES', {day: 'numeric', month: 'long', year: 'numeric'})}`;
+    q.before(div);
+  }
   if(n.t.length && hix){ hix.style.display = ''; hix.onclick = () => { location.hash = '#/ix/' + doc } }
   // 1) barras de botones-imagen → fila de botones con su nombre
   const ps = [...dx.querySelectorAll('p')];
@@ -76,6 +83,12 @@ async function lbDoc(doc, k){
       if(!lab) lab = a.textContent.trim();
       let cls = '', pre = '', post = '';
       if(dd === doc && o === 0){ lab = 'Inicio'; pre = '⌂ ' }
+      else if(dd === doc && n.f && n.f[o]){
+        const f = new Date(n.f[o][0] + 'T12:00:00'), act = n.f[ultSec];
+        lab = f.toLocaleDateString('es-ES', {weekday: 'short', day: 'numeric', month: 'short'}).replace(/\./g, '');
+        if(act){ if(n.f[o][0] < act[0]) pre = '‹ '; else if(n.f[o][0] > act[0]) post = ' ›' }
+      }
+      else if(dd === doc && n.ir && String(o) in n.ir){ lab = '📅 ' + (n.l[o] || 'Calendario') }
       else if(dd === doc && (o === sec || o === ultSec)) cls = ' cur';
       else if(dd === doc && aqui){
         const t = A0.P.get(o);
@@ -105,17 +118,18 @@ async function lbDoc(doc, k){
   }
   // 2) barra inferior: anterior · índice · siguiente
   if(n.F.length < 2) return;
-  const top = () => { const h = (document.querySelector('header') || {}).offsetHeight || 56; let o = 0; for(const q of dx.querySelectorAll('p[data-o]')){ const r = q.getBoundingClientRect(); if(!r.height) continue; if(r.top <= h + 90) o = +q.dataset.o; else break } return o };
+  const top = () => { const h = (document.querySelector('header') || {}).offsetHeight || 56; let o = 0; for(const q of dx.querySelectorAll('p[data-o], p[id^="o"]')){ const r = q.getBoundingClientRect(); if(!r.height && !q.classList.contains('lbp')) continue; if(r.top <= h + 90) o = +(q.dataset.o || q.id.slice(1)); else break } return o };
   let last = null;
   const pinta = () => {
     if(location.hash !== hs && !location.hash.startsWith('#/dp/' + doc + '/')) return;
     const pos = top(), A = lbArbol(n, pos);
     if(!A){ if(last !== 'fuera'){ last = 'fuera'; bar(`<span class="btn lbnv ant" disabled></span><a class="btn lbix" href="#/ix/${doc}" title="Índice">☰</a><span class="btn lbnv sig" disabled></span>`); hix.onclick = () => { location.hash = '#/ix/' + doc } } return }
     const e = lbEn(A, pos); if(e === last && $('#bar').innerHTML) return; last = e;
-    if(hix) hix.onclick = () => { location.hash = lbIxH(doc, A) };
+    const ixh = n.f && e && n.f[e.o] ? '#/ix/' + doc + '/' + n.f[e.o][0].slice(0, 7) : lbIxH(doc, A);
+    if(hix) hix.onclick = () => { location.hash = ixh };
     if(e){ const u = LS.get('lbu', {}); u[doc + (A.id ? ':' + A.id : '')] = {o: e.o, l: lbNom(e)}; LS.set('lbu', u) }
     const v = lbVecinos(A, e), btn = (x, flecha, cls) => x ? `<a class="btn lbnv ${cls}" href="#/d/${doc}/${x.o}" title="${esc(lbNom(x))}"><span class="lbar">${flecha}</span><small>${esc(lbNom(x))}</small></a>` : `<span class="btn lbnv ${cls}" disabled></span>`;
-    bar(btn(v.ant, '‹', 'ant') + `<a class="btn lbix" href="${lbIxH(doc, A)}" title="Índice">☰</a>` + btn(v.sig, '›', 'sig'));
+    bar(btn(v.ant, '‹', 'ant') + `<a class="btn lbix" href="${ixh}" title="Índice">☰</a>` + btn(v.sig, '›', 'sig'));
   };
   pinta();
   let tm = 0; window.onscroll = () => { if(!tm) tm = setTimeout(() => { tm = 0; pinta() }, 150) };
@@ -129,6 +143,7 @@ async function renderIX(doc, sid){
   M.innerHTML = '<p class="mut" style="text-align:center">Cargando…</p>';
   const hs = location.hash, n = await lbNav(doc); if(location.hash !== hs) return;
   if(!n || !n.t.length){ location.replace('#/dp/' + doc + '/0'); return }
+  if(n.f) return lbMisalIX(doc, sid, n);
   const A = sid && (n.sub || []).find(a => a.id === sid) || n;
   if(A !== n) setHead(A.title, '#/ix/' + doc, 'doc');
   const ul = LS.get('lbu', {})[doc + (A.id ? ':' + A.id : '')];
@@ -172,6 +187,34 @@ async function renderIX(doc, sid){
       r.innerHTML = res.length ? res.map(e => `<div class="ixi"><a href="${href(e.o)}">${esc(e.l)}${e.par ? `<small>${esc(ruta(e))}</small>` : ''}</a>${pills(e.nu)}</div>`).join('') : '<p class="mut">Nada en el índice. Prueba con 🔍 Buscar (busca en todo el texto).</p>';
     }, 200) };
   }
+}
+/* Misal: calendario de cada mes */
+const LB_TIEMPO = [[/adviento/i, 'mor'], [/cuaresma|ceniza/i, 'mor'], [/ramos|semana santa|jueves santo|viernes santo|s[áa]bado santo/i, 'roj'], [/pentecost/i, 'roj'], [/pascua/i, 'bla'], [/natividad|navidad|epifan|sagrada familia|madre de dios|bautismo del se/i, 'bla'], [/tiempo ordinario/i, 'ver']];
+function lbMisalIX(doc, sid, n){
+  const M = $('#main');
+  if(!n.dias){ let t = 'ver'; n.dias = []; for(const m of n.t) for(const d of m[2]){ const f = n.f[d[0]]; const x = LB_TIEMPO.find(([re]) => re.test(f[1])); if(x) t = x[1]; n.dias.push({o: d[0], f: f[0], tit: f[1], sol: f[2], t}) } }
+  const D = n.dias, hoy = new Date(), iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'), hoyS = iso(hoy);
+  const meses = [...new Set(D.map(d => d.f.slice(0, 7)))];
+  let mes = sid && meses.includes(sid) ? sid : (meses.includes(hoyS.slice(0, 7)) ? hoyS.slice(0, 7) : meses[0]);
+  const NOM = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const dh = D.find(d => d.f === hoyS);
+  const otros = (n.x || []).filter(x => !x[2]), ora = (n.x || []).filter(x => x[2]);
+  const pinta = () => {
+    const ds = D.filter(d => d.f.startsWith(mes)), [y, m] = mes.split('-').map(Number), i = meses.indexOf(mes);
+    const hueco = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+    M.innerHTML = `<h2 class="t ixt">${esc(dTitle(doc))}</h2>
+      ${dh ? `<a class="cont mshoy" href="#/d/${doc}/${dh.o}"><small>Hoy · ${new Date(dh.f + 'T12:00:00').toLocaleDateString('es-ES', {weekday: 'long', day: 'numeric', month: 'long'})}</small><b>${esc(dh.tit)}</b></a>` : ''}
+      <div class="msnav"><button class="btn" id="msa" ${i ? '' : 'disabled'}>‹</button><b>${NOM[m - 1].replace(/^./, c => c.toUpperCase())} ${y}</b><button class="btn" id="mss" ${i < meses.length - 1 ? '' : 'disabled'}>›</button></div>
+      <div class="msgrid">${['L','M','X','J','V','S','D'].map(x => `<span class="msh">${x}</span>`).join('')}${'<span></span>'.repeat(hueco)}${ds.map(d => `<a class="msd t-${d.t}${d.sol ? ' sol' : ''}${d.f === hoyS ? ' hoy' : ''}" href="#/d/${doc}/${d.o}" title="${esc(d.tit)}">${+d.f.slice(8)}</a>`).join('')}</div>
+      <div class="msley"><span class="t-mor">Adviento · Cuaresma</span><span class="t-bla">Navidad · Pascua</span><span class="t-roj">Semana Santa · Pentecostés</span><span class="t-ver">T. ordinario</span></div>
+      <div class="ixl msl">${ds.map(d => { const f = new Date(d.f + 'T12:00:00'); return `<a class="msi t-${d.t}${d.sol ? ' sol' : ''}${d.f === hoyS ? ' hoy' : ''}" href="#/d/${doc}/${d.o}"><span class="msn"><b>${f.getDate()}</b><small>${f.toLocaleDateString('es-ES', {weekday: 'short'}).replace('.', '')}</small></span><span>${esc(d.tit)}</span></a>` }).join('')}</div>
+      ${otros.length ? `<h3 class="thm">Tiempos y santos</h3><div class="ixx">${otros.map(([o, l]) => `<a href="#/d/${doc}/${o}">${esc(l)}</a>`).join('')}</div>` : ''}
+      ${ora.length ? `<h3 class="thm">Oraciones</h3><div class="ixx">${ora.map(([o, l]) => `<a href="#/d/${doc}/${o}">${esc(l)}</a>`).join('')}</div>` : ''}
+      <div class="row ixrow"><a class="btn" href="#/dp/${doc}/0">📖 Portada</a><a class="btn" href="#/dsearch/${doc}">🔍 Buscar</a></div>`;
+    const ir = j => { mes = meses[j]; history.replaceState(null, '', '#/ix/' + doc + '/' + mes); NAV[NAV.length - 1] = location.hash; pinta() };
+    $('#msa').onclick = () => i && ir(i - 1); $('#mss').onclick = () => i < meses.length - 1 && ir(i + 1);
+  };
+  pinta();
 }
 /* recordar por dónde va el lector en cada libro (para «Seguir») */
 window.addEventListener('hashchange', () => {

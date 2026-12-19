@@ -25,9 +25,12 @@ class Libro:
         fs = sorted(glob.glob(os.path.join(d, '*.html')), key=lambda f: int(os.path.basename(f).split('.')[0]))
         for f in fs:
             s = open(f, encoding='utf-8').read()
+            ult = None
             for m in PR.finditer(s):
-                o = re.search(r'data-o="(\d+)"', m.group(2))
-                if o: P.append((int(o.group(1)), m.group(2), m.group(3)))
+                o = re.search(r'data-o="(\d+)"', m.group(2)) or re.search(r'id="o(\d+)"', m.group(2))
+                h = re.sub(r'<a class="img\s*" href="([^"]+)">', r'<a href="\1" class="img">', m.group(3))
+                if o: ult = int(o.group(1)); P.append((ult, m.group(2), h))
+                elif ult is not None and 'data-o' not in s[:2000]: P.append((ult, m.group(2), h))   # Misal: sin data-o
         P.sort(key=lambda x: x[0])
         self.P = P; self.O = [p[0] for p in P]
         self.T = [txt(p[2]) for p in P]
@@ -303,6 +306,92 @@ def indice_catecismo(L):
     return {'t': arbol, 'x': x, 'r': [[min(x[0] for x in pre) if pre else 0, limC]], 'n': ['Catecismo', 'Compendio', 'YouCat'],
             'sub': subs, 'ir': {'0': '', str(comp): 'comp', str(yc): 'yc'}}
 
+DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
+CONECT = {'y', 'e', 'de', 'del', 'la', 'las', 'los', 'el', 'a', 'en'}
+PROPIOS = ['Dios', 'Señor', 'Jesucristo', 'Cristo', 'Jesús', 'María', 'Iglesia', 'Pascua', 'Adviento', 'Navidad', 'Cuaresma', 'Virgen María', 'Santísima Virgen',
+           'Pentecostés', 'Espíritu Santo', 'Santísima Trinidad', 'Sagrada Familia', 'Epifanía', 'Ramos', 'Ceniza', 'Octava', 'Corazón',
+           'Cuerpo', 'Sangre', 'Rey', 'Madre', 'Asunción', 'Inmaculada', 'Concepción', 'Natividad', 'Anunciación', 'Ascensión',
+           'Transfiguración', 'Presentación', 'Visitación', 'Santa Cruz', 'Todos los Santos', 'Fieles Difuntos', 'Pasión', 'Resurrección',
+           'Vigilia', 'Triduo', 'Jueves Santo', 'Viernes Santo', 'Sábado Santo', 'Domingo de Ramos', 'Dedicación', 'Letrán', 'Opus Dei', 'Josemaría']
+def titulo_misal(t):
+    """«JUEVES. SAN FRANCISCO JAVIER, presbítero» → «Jueves. San Francisco Javier, presbítero»."""
+    t = re.sub(r'^\+\s*', '', t.strip())
+    out = []; nombre = False
+    for w in re.split(r'(\s+)', t):
+        if not w.strip(): out.append(w); continue
+        core = re.sub(r'[^\w]', '', w)
+        if re.fullmatch(r'[IVXL]+', core) and core != 'L' or core in ('I',):
+            out.append(w); continue
+        if core and core.isupper() and len(core) > 1 or core in ('Y', 'E', 'A', 'O'):
+            lw = w.lower()
+            if nombre and core.lower() not in CONECT: lw = lw[:1].upper() + lw[1:] if lw[:1].isalpha() else lw[:2] + lw[2:]
+            if core.lower() in ('san', 'santa', 'santo', 'santos', 'santas', 'beato', 'beata', 'beatos', 'nuestra'): nombre = True
+            out.append(lw)
+        else: out.append(w)
+        if w.endswith((',', '.', ':', ';')): nombre = False
+    r = ''.join(out)
+    for w in PROPIOS: r = re.sub(r'\b' + re.escape(w) + r'\b', w, r, flags=re.I)
+    r = re.sub(r'^(\w+\.\s+)(\w)', lambda m: m.group(1) + m.group(2).upper(), r)
+    return r[:1].upper() + r[1:]
+
+def indice_misal(L, lab):
+    """Misal diario: calendario (cada día de la portada con su fecha), índice por meses y otras secciones."""
+    import datetime
+    anio = None; mes = None; dia = 0; dias = []; meses = []; front_fin = None
+    for k in range(len(L.P)):
+        o, a, h = L.P[k]; t = L.T[k]
+        if t.startswith('Oraciones') and not L.links(k): front_fin = o; break
+        m = re.search(r'font-size:1\.08em">\s*(\d{4})\s*<', h)
+        if m: anio = int(m.group(1))
+        mb = re.fullmatch(r'<b>(\w+)</b>', h.strip())
+        if mb and mb.group(1).lower() in MESES:
+            mes = MESES.index(mb.group(1).lower()) + 1 - (1 if MESES.index(mb.group(1).lower()) > 8 else 0); dia = 0
+            meses.append([o if 'id="o' in a else None, anio, mes, []]); continue
+        if mes and anio and 'class="img"' in h:
+            for dd, to, img, tx in L.links(k):
+                if not img: continue
+                dia += 1
+                try: f = datetime.date(anio, mes, dia)
+                except ValueError: continue
+                tit = titulo_misal(lab.get(to) or tx)
+                meses[-1][3].append([to, f.isoformat(), tit, 1 if (lab.get(to) or tx).lstrip().startswith('+') else 0])
+    # comprobar con el día de la semana de cada título
+    malos = 0
+    for mm in meses:
+        for to, f, tit, r in mm[3]:
+            w = tit.split('.')[0].split(' ')[0].lower().strip(',')
+            if w in DIAS and DIAS.index(w) != datetime.date.fromisoformat(f).weekday(): malos += 1
+    NOM = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+    DS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom']
+    t = []; f = {}
+    for mo, an, me, ds in meses:
+        if not ds: continue
+        hijos = []
+        for to, fe, tit, r in ds:
+            dt = datetime.date.fromisoformat(fe)
+            f[str(to)] = [fe, tit, r]
+            hijos.append([to, f'{DS[dt.weekday()]} {dt.day} · {tit}', []])
+        t.append([ds[0][0], f'{NOM[me - 1].capitalize()} {an}', hijos])
+    # otras secciones: tiempos litúrgicos, santos, oraciones…
+    x = []; ir = {'0': ''}
+    for mo, an, me, ds in meses:
+        if mo is not None: ir[str(mo)] = f'{an}-{me:02d}'
+    for k in range(len(L.P)):
+        o = L.P[k][0]
+        if o > 100000: break
+        if 'T ordinario' in L.T[k] and 'Adviento' in L.T[k] and not any(e[1] == 'Tiempo ordinario' for e in x):
+            x.insert(0, [o, 'Tiempo ordinario'])
+            for dd, to, img, tx in L.links(k):
+                tx = {'S Sta.': 'Semana Santa'}.get(tx.strip(), tx.strip())
+                if dd == L.doc and tx: x.insert(len([e for e in x if len(e) == 2]), [to, tx])
+        if front_fin and o == front_fin and L.links(k) and not L.is_imgbar(k) and len(L.links(k)) == 1:
+            x.append([L.links(k)[0][1], L.links(k)[0][3].strip(), 'o'])
+    vis = set(); xx = []
+    for e in x:
+        if e[0] in vis: continue
+        vis.add(e[0]); xx.append(e)
+    return {'t': t, 'f': f, 'malos': malos, 'x': xx, 'ir': ir}
+
 def construir(d, doc, titulo='', maxnodos=4000, maxprof=4):
     L = Libro(d, doc, titulo)
     if not L.P: return None
@@ -363,6 +452,10 @@ def construir(d, doc, titulo='', maxnodos=4000, maxprof=4):
     raiz[2] = por_tipos(raiz[2])
     res = {'l': {str(k): v for k, v in lab.items() if v}, 't': raiz[2]}
     if doc == 'Catecismo': res.update(indice_catecismo(L))
+    if doc == 'Misal':
+        x = [[o, l] for o, l, h in res['t'] if not re.match(r'^(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)$', l)][:0]
+        res.update(indice_misal(L, lab))
+        if res.pop('malos'): print('Misal: días con el día de la semana cambiado')
     return res
 
 ANYO = re.compile(r'\b(1[89]\d\d|20\d\d)\b')
