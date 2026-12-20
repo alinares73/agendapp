@@ -43,3 +43,4 @@ a.cqb{color:var(--link);text-decoration:none;border-bottom:1px dotted var(--link
 .cqqrt{color:var(--mut);font-size:13px}.cqvid{width:100%;border-radius:12px;background:#000;max-height:60vh}
 .scbar{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:4px 0 8px}.scbar .btn{flex:0 0 auto;min-height:36px;padding:0 12px}
 .cqact{flex-wrap:nowrap}.cqact .btn{min-width:0;padding-left:8px;padding-right:8px}.cqact [data-a="del"]{flex:0 0 48px}.cqact [data-a="sh"] svg{margin-right:5px}
+.cqshm{display:flex;flex-direction:column;gap:10px;margin:12px 0}.cqshm .btn{flex-direction:column;align-items:flex-start;text-align:left;padding:12px 14px;min-height:60px;font-size:17px}.cqshm small{font:400 13px var(--ui);color:var(--mut);margin-top:3px}
