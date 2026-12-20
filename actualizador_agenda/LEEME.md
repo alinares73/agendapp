@@ -111,3 +111,11 @@ Casos especiales:
   semana del título). En cada día se muestra la fecha encima del título y los botones dicen «‹ sáb 27 mar», «lun 29 mar ›».
 
 Para rehacer solo los índices: `python actualizador_agenda/agenda.py` (o `python actualizador_agenda/navlibros.py B16 Fco`).
+
+## Consultas archivadas en todos los dispositivos (GitHub)
+
+`js/sinc.js`: con un token de GitHub de permiso «gist» (Consultas → ⚙), las consultas archivadas se guardan en un
+gist secreto («Agenda · consultas archivadas (no borrar)») en archivos `agenda-consultas-NNN.json` (< 900 KB cada uno)
+y las borradas en `agenda-borradas.json`. Se sincroniza al abrir Consultas, al archivar o borrar y con ⟳.
+Al juntar gana la versión más reciente de cada consulta y lo borrado en un dispositivo se borra en los demás.
+El QR de Ajustes lleva la clave de la API y el token juntos (`agenda1:` + base64) para configurar otro dispositivo.

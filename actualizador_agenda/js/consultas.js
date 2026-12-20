@@ -286,7 +286,7 @@ function renderCQS(){setHead('Ajustes de Consultas','#/cq');$('#fab').style.disp
   ${k?'<button class="btn cqdel" id="cqdk">Borrar la clave de este dispositivo</button>':''}</div>
   <h3 class="thm">Cómo conseguir la clave</h3><ol class="cqhow"><li>Entra en <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> (Claude Console) e inicia sesión o crea una cuenta.</li><li>En <b>Billing</b> añade crédito (por ejemplo 5 $; se gasta por uso).</li><li>En <b>API keys</b> pulsa <b>Create key</b>, ponle un nombre (p. ej. «Agenda») y copia la clave (empieza por <code>sk-ant-</code>; solo se muestra una vez).</li><li>Pégala aquí arriba, pulsa <b>Guardar</b> y luego <b>Probar la clave</b>.</li><li>Opcional: en la Console puedes poner un límite de gasto mensual.</li></ol>`;
   $('#cqeye').onclick=()=>{const i=$('#cqk');i.type=i.type==='password'?'text':'password'};
-  $('#cqsv').onclick=()=>{LS.set('cq.key',$('#cqk').value.trim());LS.set('cq.model',$('#cqm').value);toast('Guardado');renderCQS()};
+  $('#cqsv').onclick=()=>{const v=$('#cqk').value.trim();if(v.startsWith('agenda1:')){toast(cqRecibe(v)||'Texto no válido');renderCQS();return}LS.set('cq.key',v);LS.set('cq.model',$('#cqm').value);toast('Guardado');renderCQS()};
   if($('#cqdk'))$('#cqdk').onclick=()=>{if(confirm('¿Borrar la clave de este dispositivo?')){LS.set('cq.key','');renderCQS()}};
   if($('#cqqr'))$('#cqqr').onclick=()=>cqShowQR(cqKey());
   if($('#cqscan'))$('#cqscan').onclick=cqScanQR;
@@ -296,15 +296,18 @@ function renderCQS(){setHead('Ajustes de Consultas','#/cq');$('#fab').style.disp
 /* ---------- pasar la clave por QR (sin conexión: se genera y se lee en el propio dispositivo) ---------- */
 function cqOverlay(html){const d=document.createElement('div');d.className='cqov';d.innerHTML='<div class="cqovb">'+html+'<button class="btn" data-x>Cerrar</button></div>';document.body.appendChild(d);
   const close=()=>{if(d.onclose)d.onclose();d.remove();window.removeEventListener('hashchange',close)};d.querySelector('[data-x]').onclick=close;d.onclick=e=>{if(e.target===d)close()};window.addEventListener('hashchange',close);d.close=close;return d}
-function cqShowQR(k){if(!k)return;const q=qrcode(0,'M');q.addData(k);q.make();
-  const d=cqOverlay('<b>Clave de la API</b><div class="cqqr">'+q.createSvgTag({cellSize:6,margin:4,scalable:true})+'</div><p>Escanéalo con el otro dispositivo. No hagas capturas de pantalla ni lo enseñes a nadie.</p><p class="cqqrt" id="cqqrt">Se cierra en 60 s</p>');
+function cqPaquete(k){const g=LS.get('cq.gh',null);return g&&g.tok?'agenda1:'+btoa(JSON.stringify({k,t:g.tok,g:g.gist||'',u:g.user||''})):k}
+function cqRecibe(txt){txt=(txt||'').trim();if(/^sk-ant-[\w-]{20,}$/.test(txt)){LS.set('cq.key',txt);return 'Clave guardada'}
+  const m=/^agenda1:([A-Za-z0-9+/=]+)$/.exec(txt);if(!m)return null;try{const o=JSON.parse(atob(m[1]));if(o.k)LS.set('cq.key',o.k);if(o.t){LS.set('cq.gh',{tok:o.t,gist:o.g||undefined,user:o.u||undefined});if(typeof scSync==='function')setTimeout(()=>scSync(),300)}return o.t?'Clave y sincronización guardadas':'Clave guardada'}catch(e){return null}}
+function cqShowQR(k){if(!k)return;const q=qrcode(0,'M');q.addData(cqPaquete(k));q.make();
+  const d=cqOverlay('<b>'+(LS.get('cq.gh',null)?'Clave de la API y sincronización':'Clave de la API')+'</b><div class="cqqr">'+q.createSvgTag({cellSize:6,margin:4,scalable:true})+'</div><p>Escanéalo con el otro dispositivo. No hagas capturas de pantalla ni lo enseñes a nadie.</p><p class="cqqrt" id="cqqrt">Se cierra en 60 s</p>');
   let n=60;const t=setInterval(()=>{n--;const e=d.querySelector('#cqqrt');if(e)e.textContent='Se cierra en '+n+' s';if(n<=0)d.close()},1000);d.onclose=()=>clearInterval(t)}
 async function cqScanQR(){let stream;const d=cqOverlay('<b>Escanear QR de la clave</b><video class="cqvid" playsinline muted></video><p id="cqscm">Apunta la cámara al QR que muestra el otro dispositivo.</p>');
   let stop=false;d.onclose=()=>{stop=true;if(stream)stream.getTracks().forEach(t=>t.stop())};
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=d.querySelector('video');v.srcObject=stream;await v.play();
     const det=new BarcodeDetector({formats:['qr_code']});
-    while(!stop){const r=await det.detect(v).catch(()=>[]);const t=r.map(x=>x.rawValue).find(x=>/^sk-ant-[\w-]{20,}$/.test((x||'').trim()));
-      if(t){LS.set('cq.key',t.trim());d.close();toast('Clave guardada');renderCQS();return}
+    while(!stop){const r=await det.detect(v).catch(()=>[]);let ok=null;for(const x of r){ok=cqRecibe(x.rawValue);if(ok)break}
+      if(ok){d.close();toast(ok);renderCQS();return}
       if(r.length)d.querySelector('#cqscm').textContent='Ese QR no es una clave de la API de Claude.';
       await new Promise(z=>setTimeout(z,250))}
   }catch(e){const m=d.querySelector('#cqscm');if(m)m.textContent='No se pudo usar la cámara: '+(e.message||e)}}

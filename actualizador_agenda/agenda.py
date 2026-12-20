@@ -30,7 +30,7 @@ def _rep1(src, old, new, done):
 
 def parchear_index(src, cqv=None):
     cqv = cqv or version_consultas()
-    js = MARCA + '\n' + open(os.path.join(AQUI, 'js', 'qrcode.min.js'), encoding='utf-8').read() + '\n' + open(os.path.join(AQUI, 'js', 'consultas.js'), encoding='utf-8').read().replace('__CQV__', cqv) + '\n' + open(os.path.join(AQUI, 'js', 'marcadores.js'), encoding='utf-8').read() + '\n' + open(os.path.join(AQUI, 'js', 'libros.js'), encoding='utf-8').read() + '\n' + FIN
+    js = MARCA + '\n' + open(os.path.join(AQUI, 'js', 'qrcode.min.js'), encoding='utf-8').read() + '\n' + open(os.path.join(AQUI, 'js', 'consultas.js'), encoding='utf-8').read().replace('__CQV__', cqv) + '\n' + open(os.path.join(AQUI, 'js', 'sinc.js'), encoding='utf-8').read() + '\n' + open(os.path.join(AQUI, 'js', 'marcadores.js'), encoding='utf-8').read() + '\n' + open(os.path.join(AQUI, 'js', 'libros.js'), encoding='utf-8').read() + '\n' + FIN
     css = CMARCA + open(os.path.join(AQUI, 'js', 'consultas.css'), encoding='utf-8').read() + open(os.path.join(AQUI, 'js', 'marcadores.css'), encoding='utf-8').read() + open(os.path.join(AQUI, 'js', 'libros.css'), encoding='utf-8').read() + CFIN
     # nombre
     src = re.sub(r'<title>[^<]*</title>', '<title>Agenda</title>', src, count=1)
