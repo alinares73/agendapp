@@ -1274,8 +1274,8 @@ function renderCQS(){setHead('Ajustes de Consultas','#/cq');$('#fab').style.disp
   <div class="row"><button class="btn" id="cqsv">Guardar</button><button class="btn" id="cqtest">Probar la clave</button></div><p id="cqmsg" class="mut"></p>
   <p class="mut">La clave se guarda solo en este dispositivo (en el navegador) y se envía únicamente a la API de Claude (api.anthropic.com). Cada consulta cuesta unos céntimos con Sonnet; el coste aproximado aparece bajo cada respuesta.</p>
   <h3 class="thm">Pasar la clave a otro dispositivo</h3>
-  <div class="row cqqrb">${k?'<button class="btn" id="cqqr">🔳 Mostrar QR de la clave</button>':''}${'BarcodeDetector' in window?'<button class="btn" id="cqscan">📷 Escanear QR</button>':''}</div>
-  <p class="mut">${k?'El QR se genera aquí mismo, sin conexión, y desaparece al cerrarlo o al minuto. ':''}En el otro dispositivo: abre Agenda → Consultas → ⚙ y pulsa «📷 Escanear QR» (Chrome en Android); si no aparece ese botón, escanéalo con la cámara, copia el texto y pégalo arriba.</p>
+  <div class="row cqqrb">${k?'<button class="btn" id="cqqr">🔳 Mostrar QR de la clave</button>':''}${navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?'<button class="btn" id="cqscan">📷 Escanear QR</button>':''}</div>
+  <p class="mut">${k?'El QR se genera aquí mismo, sin conexión, y desaparece al cerrarlo o al minuto. ':''}En el otro dispositivo: abre Agenda → Consultas → ⚙ y pulsa «📷 Escanear QR»; si no aparece ese botón, escanéalo con la cámara, copia el texto y pégalo arriba.</p>
   ${k?'<button class="btn cqdel" id="cqdk">Borrar la clave de este dispositivo</button>':''}</div>
   <h3 class="thm">Cómo conseguir la clave</h3><ol class="cqhow"><li>Entra en <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> (Claude Console) e inicia sesión o crea una cuenta.</li><li>En <b>Billing</b> añade crédito (por ejemplo 5 $; se gasta por uso).</li><li>En <b>API keys</b> pulsa <b>Create key</b>, ponle un nombre (p. ej. «Agenda») y copia la clave (empieza por <code>sk-ant-</code>; solo se muestra una vez).</li><li>Pégala aquí arriba, pulsa <b>Guardar</b> y luego <b>Probar la clave</b>.</li><li>Opcional: en la Console puedes poner un límite de gasto mensual.</li></ol>`;
   $('#cqeye').onclick=()=>{const i=$('#cqk');i.type=i.type==='password'?'text':'password'};
@@ -1298,8 +1298,14 @@ function cqShowQR(k){if(!k)return;const q=qrcode(0,'M');q.addData(cqPaquete(k));
 async function cqScanQR(){let stream;const d=cqOverlay('<b>Escanear QR de la clave</b><video class="cqvid" playsinline muted></video><p id="cqscm">Apunta la cámara al QR que muestra el otro dispositivo.</p>');
   let stop=false;d.onclose=()=>{stop=true;if(stream)stream.getTracks().forEach(t=>t.stop())};
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=d.querySelector('video');v.srcObject=stream;await v.play();
-    const det=new BarcodeDetector({formats:['qr_code']});
-    while(!stop){const r=await det.detect(v).catch(()=>[]);let ok=null;for(const x of r){ok=cqRecibe(x.rawValue);if(ok)break}
+    let det;
+    if('BarcodeDetector' in window){const bd=new BarcodeDetector({formats:['qr_code']});det=()=>bd.detect(v).catch(()=>[])}
+    else{ // Safari (iPhone, iPad) no tiene BarcodeDetector: se lee el QR con jsQR
+      if(!window.jsQR)await new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='lib/jsQR.min.js';sc.onload=ok;sc.onerror=()=>ko(new Error('no se pudo cargar el lector de QR'));document.head.appendChild(sc)});
+      const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+      det=async()=>{const w=v.videoWidth,h=v.videoHeight;if(!w||!h)return[];const k=Math.min(1,800/Math.max(w,h));cv.width=Math.round(w*k);cv.height=Math.round(h*k);cx.drawImage(v,0,0,cv.width,cv.height);
+        const q=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});return q?[{rawValue:q.data}]:[]}}
+    while(!stop){const r=await det();let ok=null;for(const x of r){ok=cqRecibe(x.rawValue);if(ok)break}
       if(ok){d.close();toast(ok);renderCQS();return}
       if(r.length)d.querySelector('#cqscm').textContent='Ese QR no es una clave de la API de Claude.';
       await new Promise(z=>setTimeout(z,250))}

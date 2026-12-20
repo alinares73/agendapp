@@ -119,3 +119,5 @@ gist secreto («Agenda · consultas archivadas (no borrar)») en archivos `agend
 y las borradas en `agenda-borradas.json`. Se sincroniza al abrir Consultas, al archivar o borrar y con ⟳.
 Al juntar gana la versión más reciente de cada consulta y lo borrado en un dispositivo se borra en los demás.
 El QR de Ajustes lleva la clave de la API y el token juntos (`agenda1:` + base64) para configurar otro dispositivo.
+
+`lib/jsQR.min.js` (jsQR 1.4.0, Apache 2.0, licencia en `lib/jsQR-LICENSE.txt`): lector de QR para Safari (iPhone/iPad), que no tiene BarcodeDetector; se carga solo al pulsar «Escanear QR».
