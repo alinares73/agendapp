@@ -212,10 +212,10 @@ function cqTitle(t){return(t.turns[0]&&t.turns[0].q||'Consulta').replace(/\s+/g,
 function cqFname(t){return(cqTitle(t).replace(/[^\p{L}\p{N} ._-]+/gu,'').trim().slice(0,60)||'consulta')+'.md'}
 /* compartir el .md con otras apps (diálogo del sistema). Si el navegador no admite compartir archivos .md, comparte el texto. */
 /* Compartir: como nota (texto → Notion, Keep… crean una nota nueva con título y contenido) o como archivo .md (se adjunta) */
-function cqShareMenu(t){const d=cqOverlay('<b>Compartir la consulta</b><div class="cqshm"><button class="btn" data-m="nota">📝 Como nota<small>Notion, Keep, correo… crean una nota nueva con el título y el texto</small></button><button class="btn" data-m="arch">📄 Como archivo .md<small>se adjunta el archivo</small></button></div>');
-  d.querySelector('[data-m="nota"]').onclick=()=>{d.close();cqShareNota(t)};d.querySelector('[data-m="arch"]').onclick=()=>{d.close();cqShare(t)}}
+function cqShareMenu(t){const d=cqOverlay('<b>Compartir la consulta</b><div class="cqshm"><button class="btn" data-m="nota">📝 Como nota<small>Notion, Keep, correo… crean una nota nueva con el título y el texto (sin negritas)</small></button><button class="btn" data-m="cp">📋 Copiar con formato<small>luego, en Notion, crea una página y pega: conserva negritas, cursivas y títulos</small></button><button class="btn" data-m="arch">📄 Como archivo .md<small>se adjunta el archivo</small></button></div>');
+  d.querySelector('[data-m="nota"]').onclick=()=>{d.close();cqShareNota(t)};d.querySelector('[data-m="arch"]').onclick=()=>{d.close();cqShare(t)};d.querySelector('[data-m="cp"]').onclick=()=>{d.close();cqCopy(t)}}
 function cqNotaTxt(t){const md=cqToMd(t).replace(/^# .*\n\n/,'');
-  return (t.turns.length===1?md.replace(/^## .*\n\n/,''):md).trim()}
+  return cqMdTxt(t.turns.length===1?md.replace(/^## .*\n\n/,''):md)}
 async function cqShareNota(t){const tit=cqTitle(t),txt=cqNotaTxt(t);
   if(!navigator.share){await cqCopy(t);return}
   try{await navigator.share({title:tit,text:txt})}catch(e){if(e.name!=='AbortError')toast('No se pudo compartir')}}
@@ -226,7 +226,27 @@ async function cqShare(t){const md=cqToMd(t),n=cqFname(t),tit=cqTitle(t);
   try{await navigator.share({title:tit,text:md})}catch(e){if(e.name!=='AbortError'){cqDownload(t);toast('No se pudo compartir: se ha descargado el .md')}}}
 function cqDownload(t){const b=new Blob([cqToMd(t)],{type:'text/markdown'});const a=document.createElement('a');a.href=URL.createObjectURL(b);
   a.download=cqFname(t);document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
-async function cqCopy(t){const s=cqToMd(t);try{await navigator.clipboard.writeText(s)}catch(e){const ta=document.createElement('textarea');ta.value=s;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}toast('Copiado en Markdown')}
+/* Markdown → HTML sencillo (para copiar con formato) y → texto limpio (para compartir como nota) */
+const CQ_SUP='⁰¹²³⁴⁵⁶⁷⁸⁹';function cqSup(n){return String(n).replace(/\d/g,d=>CQ_SUP[d])}
+function cqInlineH(x){return esc(x).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*(?!\s)(.+?)\*(?!\*)/g,'$1<i>$2</i>').replace(/\[\^(\d+)\]/g,'<sup>$1</sup>')}
+function cqMdHtml(md){const L=md.replace(/\r/g,'').split('\n');let h='',lista=null;const cierra=()=>{if(lista){h+='</'+lista+'>';lista=null}};
+  for(const l of L){let m;
+    if(m=/^(#{1,3})\s+(.*)$/.exec(l)){cierra();const n=m[1].length;h+=`<h${n}>${cqInlineH(m[2])}</h${n}>`}
+    else if(/^\s*([-*•])\s+/.test(l)){if(lista!=='ul'){cierra();h+='<ul>';lista='ul'}h+='<li>'+cqInlineH(l.replace(/^\s*[-*•]\s+/,''))+'</li>'}
+    else if(m=/^\s*(\d+)[.)]\s+(.*)$/.exec(l)){if(lista!=='ol'){cierra();h+='<ol>';lista='ol'}h+='<li>'+cqInlineH(m[2])+'</li>'}
+    else if(/^\s*---+\s*$/.test(l)){cierra();h+='<hr>'}
+    else if(m=/^\[\^(\d+)\]:\s*(.*)$/.exec(l)){cierra();h+=`<p><sup>${m[1]}</sup> ${cqInlineH(m[2])}</p>`}
+    else if(m=/^>\s?(.*)$/.exec(l)){cierra();h+='<blockquote>'+cqInlineH(m[1])+'</blockquote>'}
+    else if(l.trim()){cierra();h+='<p>'+cqInlineH(l)+'</p>'}
+    else cierra()}
+  cierra();return h}
+function cqMdTxt(md){return md.replace(/\r/g,'').split('\n').map(l=>{let m;
+    if(m=/^\[\^(\d+)\]:\s*(.*)$/.exec(l))l=cqSup(m[1])+' '+m[2];
+    l=l.replace(/^#{1,6}\s+/,'').replace(/^\s*[-*]\s+/,'• ').replace(/^>\s?/,'').replace(/^\s*---+\s*$/,'');
+    return l.replace(/\*\*(.+?)\*\*/g,'$1').replace(/(^|[^*])\*(?!\s)(.+?)\*(?!\*)/g,'$1$2').replace(/\[\^(\d+)\]/g,(x,n)=>cqSup(n))}).join('\n').replace(/\n{3,}/g,'\n\n').trim()}
+async function cqCopy(t){const s=cqToMd(t);
+  try{if(window.ClipboardItem&&navigator.clipboard.write){await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([cqMdHtml(s)],{type:'text/html'}),'text/plain':new Blob([s],{type:'text/plain'})})]);toast('Copiado con formato: pégalo en Notion, Word, correo…');return}}catch(e){}
+  try{await navigator.clipboard.writeText(s)}catch(e){const ta=document.createElement('textarea');ta.value=s;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}toast('Copiado')}
 function cqArchive(t){const A=cqArch();const i=A.findIndex(x=>x.id===t.id);t.arch=1;if(i>=0)A[i]=cqStrip(t);else A.unshift(cqStrip(t));LS.set('cq.arch',A);cqSave();toast('Consulta archivada')}
 function cqDelete(id){if(!confirm('¿Eliminar esta consulta del archivo?'))return false;LS.set('cq.arch',cqArch().filter(x=>x.id!==id));if(CQcur&&CQcur.id===id){delete CQcur.arch;cqSave()}return true}
 
