@@ -242,6 +242,7 @@ a.cqb{color:var(--link);text-decoration:none;border-bottom:1px dotted var(--link
 .cqqr{background:#fff;border-radius:12px;padding:6px;margin:0 auto;max-width:320px}.cqqr svg{display:block;width:100%;height:auto}
 .cqqrt{color:var(--mut);font-size:13px}.cqvid{width:100%;border-radius:12px;background:#000;max-height:60vh}
 .scbar{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:4px 0 8px}.scbar .btn{flex:0 0 auto;min-height:36px;padding:0 12px}
+.cqact{flex-wrap:nowrap}.cqact .btn{min-width:0;padding-left:8px;padding-right:8px}.cqact [data-a="del"]{flex:0 0 48px}.cqact [data-a="sh"] svg{margin-right:5px}
 header #hobm{background:none;border:0;color:var(--fg);font-size:22px;padding:0 10px;cursor:pointer;flex:none}header #hobm.on{color:#e8b22b}
 .mkbox{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;margin:0 0 16px;font-family:var(--ui)}
 .mkbox b{display:block;font:600 calc(var(--fs)*.8) var(--ui);color:#e8b22b;margin-bottom:6px}
@@ -1184,8 +1185,15 @@ function cqToMd(t){const fn=[],idx={};const ref=(id)=>{if(!(id in idx)){idx[id]=
   t.turns.forEach((x,i)=>{o+=(t.turns.length>1?'## '+(i+1)+'. ':'## ')+x.q.replace(/\n+/g,' ')+'\n\n'+String(x.a||x.err||'').replace(/\[\[\s*(L\d{2}-\d{5})\s*\]\]/g,(m,id)=>ref(id))+'\n\n'});
   return o+(fn.length?'---\n\n'+fn.join('\n')+'\n':'')}
 function cqTitle(t){return(t.turns[0]&&t.turns[0].q||'Consulta').replace(/\s+/g,' ').slice(0,90)}
+function cqFname(t){return(cqTitle(t).replace(/[^\p{L}\p{N} ._-]+/gu,'').trim().slice(0,60)||'consulta')+'.md'}
+/* compartir el .md con otras apps (diálogo del sistema). Si el navegador no admite compartir archivos .md, comparte el texto. */
+async function cqShare(t){const md=cqToMd(t),n=cqFname(t),tit=cqTitle(t);
+  if(!navigator.share){cqDownload(t);toast('Este navegador no permite compartir: se ha descargado el .md');return}
+  const prueba=[new File([md],n,{type:'text/markdown'}),new File([md],n,{type:'text/plain'}),new File([md],n.replace(/\.md$/,'.md.txt'),{type:'text/plain'})];
+  for(const f of prueba){if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:tit});return}catch(e){if(e.name==='AbortError')return}}}
+  try{await navigator.share({title:tit,text:md})}catch(e){if(e.name!=='AbortError'){cqDownload(t);toast('No se pudo compartir: se ha descargado el .md')}}}
 function cqDownload(t){const b=new Blob([cqToMd(t)],{type:'text/markdown'});const a=document.createElement('a');a.href=URL.createObjectURL(b);
-  a.download=(cqTitle(t).replace(/[^\p{L}\p{N} ._-]+/gu,'').trim().slice(0,60)||'consulta')+'.md';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+  a.download=cqFname(t);document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 async function cqCopy(t){const s=cqToMd(t);try{await navigator.clipboard.writeText(s)}catch(e){const ta=document.createElement('textarea');ta.value=s;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}toast('Copiado en Markdown')}
 function cqArchive(t){const A=cqArch();const i=A.findIndex(x=>x.id===t.id);t.arch=1;if(i>=0)A[i]=cqStrip(t);else A.unshift(cqStrip(t));LS.set('cq.arch',A);cqSave();toast('Consulta archivada')}
 function cqDelete(id){if(!confirm('¿Eliminar esta consulta del archivo?'))return false;LS.set('cq.arch',cqArch().filter(x=>x.id!==id));if(CQcur&&CQcur.id===id){delete CQcur.arch;cqSave()}return true}
@@ -1204,9 +1212,10 @@ function cqTurnHtml(t,i,src){return `<div class="cqq">${esc(t.q).replace(/\n/g,'
 function cqPaintTurn(t){const i=CQcur?CQcur.turns.indexOf(t):-1;const e=document.getElementById('cqa'+i);if(!e)return;
   const near=window.innerHeight+window.scrollY>=document.body.scrollHeight-260;e.outerHTML=cqAnsHtml(t,i,CQcur.src);
   if(t.run&&near)window.scrollTo(0,document.body.scrollHeight)}
-function cqActions(t,inArch){return `<div class="row cqact"><button class="btn" data-a="arch">${t.arch?'✓ Archivada':'🗄 Archivar'}</button><button class="btn" data-a="md">⬇ .md</button><button class="btn" data-a="cp">📋 Copiar</button>${inArch||t.arch?'<button class="btn" data-a="del">🗑</button>':''}</div>`}
+const CQ_SHARE_IC='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
+function cqActions(t,inArch){return `<div class="row cqact"><button class="btn" data-a="arch">${t.arch?'✓ Archivada':'🗄 Archivar'}</button><button class="btn" data-a="cp">📋 Copiar</button><button class="btn" data-a="sh" title="Compartir el archivo .md">${CQ_SHARE_IC} Compartir</button>${inArch||t.arch?'<button class="btn" data-a="del">🗑</button>':''}</div>`}
 function cqBindActions(root,t,inArch){root.querySelectorAll('.cqact [data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;
-  if(a==='arch'&&!t.arch){cqArchive(t);b.textContent='✓ Archivada'}else if(a==='md')cqDownload(t);else if(a==='cp')cqCopy(t);
+  if(a==='arch'&&!t.arch){cqArchive(t);b.textContent='✓ Archivada'}else if(a==='md')cqDownload(t);else if(a==='cp')cqCopy(t);else if(a==='sh')cqShare(t);
   else if(a==='del'&&cqDelete(t.id)){if(inArch)location.hash='#/cqa';else{delete t.arch;cqPaint()}}})}
 const CQ_EJ=['Lc 3,4-7: contexto histórico','El hijo pródigo: ideas de exégesis','Compara Mt 5,3-12 con Lc 6,20-26','¿Qué significa «raza de víboras»?','Primera multiplicación de los panes: AT y paralelos'];
 function cqPaint(){const M=$('#main');if(!/^#\/cq(\/|$)/.test(location.hash))return;const t=CQcur;
