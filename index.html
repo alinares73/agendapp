@@ -1191,8 +1191,8 @@ function cqFname(t){return(cqTitle(t).replace(/[^\p{L}\p{N} ._-]+/gu,'').trim().
 /* Compartir: como nota (texto → Notion, Keep… crean una nota nueva con título y contenido) o como archivo .md (se adjunta) */
 function cqShareMenu(t){const d=cqOverlay('<b>Compartir la consulta</b><div class="cqshm"><button class="btn" data-m="nota">📝 Como nota<small>Notion, Keep, correo… crean una nota nueva con el título y el texto</small></button><button class="btn" data-m="arch">📄 Como archivo .md<small>se adjunta el archivo</small></button></div>');
   d.querySelector('[data-m="nota"]').onclick=()=>{d.close();cqShareNota(t)};d.querySelector('[data-m="arch"]').onclick=()=>{d.close();cqShare(t)}}
-function cqNotaTxt(t){const md=cqToMd(t).replace(/^# .*\n\n/,'');const f=new Date(t.f).toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'});
-  return (t.turns.length===1?md.replace(/^## .*\n\n/,''):md).trim()+'\n\n— Consulta de Agenda, '+f}
+function cqNotaTxt(t){const md=cqToMd(t).replace(/^# .*\n\n/,'');
+  return (t.turns.length===1?md.replace(/^## .*\n\n/,''):md).trim()}
 async function cqShareNota(t){const tit=cqTitle(t),txt=cqNotaTxt(t);
   if(!navigator.share){await cqCopy(t);return}
   try{await navigator.share({title:tit,text:txt})}catch(e){if(e.name!=='AbortError')toast('No se pudo compartir')}}
